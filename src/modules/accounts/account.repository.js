@@ -44,6 +44,14 @@ function auditData(actor, action, entityId, metadata) {
 
 export function createAccount(householdId, data, actor) {
   return prisma.$transaction(async (transaction) => {
+    // Serialize account creation with changes to the household currency.
+    const [household] = await transaction.$queryRaw`
+      SELECT currency FROM "households" WHERE id = ${householdId} FOR SHARE
+    `;
+    if (!household || household.currency !== data.currency) {
+      return { error: 'ACCOUNT_CURRENCY_MISMATCH' };
+    }
+
     const account = await transaction.account.create({
       data: { householdId, ...data },
       select: accountSelect,
@@ -64,7 +72,7 @@ export function createAccount(householdId, data, actor) {
       }),
     });
 
-    return account;
+    return { account };
   });
 }
 
@@ -75,11 +83,14 @@ export function updateAccount(householdId, accountId, data, actor) {
       select: accountSelect,
     });
     if (!before) {
-      return null;
+      return { error: 'ACCOUNT_NOT_FOUND' };
+    }
+    if (before.currency !== data.currency) {
+      return { error: 'ACCOUNT_CURRENCY_LOCKED' };
     }
 
     const account = await transaction.account.update({
-      where: { id: accountId },
+      where: { id: accountId, householdId },
       data,
       select: accountSelect,
     });
@@ -107,7 +118,7 @@ export function updateAccount(householdId, accountId, data, actor) {
       }),
     });
 
-    return account;
+    return { account };
   });
 }
 

@@ -19,16 +19,14 @@ La base técnica y funcional disponible incluye:
 - Matriz central de permisos y aislamiento por `householdId`.
 - CRUD de cuentas y categorías con auditoría.
 - Dashboard con saldos, ingresos, gastos, movimientos recientes y avance de presupuestos.
+- CRUD de ingresos, gastos y presupuestos, con anulación lógica, filtros y paginación.
+- Verificación de correo electrónico y rate limiting persistente en PostgreSQL.
 - Restricciones de integridad financiera y pruebas automatizadas.
 
 Bloqueadores pendientes para la versión `v1.0.0`:
 
-- CRUD completo de transacciones.
 - Transferencias atómicas entre cuentas.
-- CRUD e integración completa de presupuestos.
 - Recuperación de contraseña por correo.
-- Verificación de correo electrónico.
-- Rate limiting persistente.
 - Preparación del despliegue, HTTPS, backups y monitoreo.
 
 La base de datos productiva y el despliegue público no deben crearse hasta superar los controles previos a producción definidos para el proyecto.
@@ -192,6 +190,14 @@ Los módulos financieros deben usar:
 - `requireHouseholdScope(...)` cuando una ruta reciba un `householdId`.
 
 Consulta [docs/household-authorization.md](docs/household-authorization.md) para ver la matriz completa y las reglas de aislamiento.
+
+## Moneda, saldos y fechas financieras
+
+- Cada espacio financiero utiliza una sola moneda. Las cuentas nuevas heredan esa moneda.
+- La moneda de una cuenta existente es fija. La moneda del espacio solo puede modificarse antes de crear cuentas o presupuestos.
+- Los registros históricos en otra moneda se conservan; se excluyen de los totales de la moneda principal, se identifican en el panel y no se permiten nuevos movimientos en esas cuentas. No se realiza una conversión automática.
+- El balance consolidado incluye las cuentas desactivadas y los movimientos confirmados hasta el día civil de Panamá, sin sumar movimientos futuros o anulados.
+- Los presupuestos muestran los gastos efectivos del mes seleccionado hasta el día actual. El cambio de día y mes utiliza `America/Panama`.
 
 ## Validación
 

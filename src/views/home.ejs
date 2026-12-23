@@ -20,6 +20,15 @@
           }) %>
 
           <div class="mf-dashboard-content">
+            <% if (dashboard.otherCurrencies.length) { %>
+              <section class="mf-budget-alert" role="status">
+                <span class="mf-budget-alert__icon" aria-hidden="true">!</span>
+                <div>
+                  <strong>Monedas diferentes en tus cuentas</strong>
+                  <p>Los totales y presupuestos del panel incluyen solo <%= dashboard.currency %>. Las cuentas en <%= dashboard.otherCurrencies.join(', ') %> conservan sus movimientos, pero no se suman sin conversión.</p>
+                </div>
+              </section>
+            <% } %>
             <section class="mf-metrics-grid" aria-label="Resumen financiero">
               <article class="mf-metric-card mf-metric-card--balance">
                 <div class="mf-metric-card__header">
@@ -31,7 +40,7 @@
                   data-currency-value="<%= dashboard.balance %>"
                   data-currency="<%= dashboard.currency %>"
                 ></strong>
-                <p>Saldo consolidado de tus cuentas activas</p>
+                <p>Saldo consolidado al día de hoy, incluidas cuentas archivadas</p>
               </article>
 
               <article class="mf-metric-card">
@@ -140,7 +149,7 @@
                 <div class="mf-bar-chart-scroll">
                   <div
                     class="mf-bar-chart"
-                    data-monthly-series='<%- JSON.stringify(dashboard.monthlySeries) %>'
+                    data-monthly-series='<%= JSON.stringify(dashboard.monthlySeries) %>'
                     data-currency="<%= dashboard.currency %>"
                     data-default-period="6"
                     aria-label="Gráfica de ingresos y gastos"
@@ -158,7 +167,8 @@
                 <% if (dashboard.categoryExpenses.length) { %>
                   <div
                     class="mf-category-chart"
-                    data-category-expenses='<%- JSON.stringify(dashboard.categoryExpenses) %>'
+                    data-category-expenses='<%= JSON.stringify(dashboard.categoryExpenses) %>'
+                    data-currency="<%= dashboard.currency %>"
                   >
                     <div class="mf-donut" aria-hidden="true"></div>
                     <ul class="mf-category-list"></ul>
@@ -212,7 +222,7 @@
                             >
                               <%= transaction.transactionType === 1 || transaction.transactionType === 4 ? '+' : '-' %><span
                                 data-currency-value="<%= transaction.amount %>"
-                                data-currency="<%= dashboard.currency %>"
+                                data-currency="<%= transaction.account.currency %>"
                               ></span>
                             </td>
                           </tr>

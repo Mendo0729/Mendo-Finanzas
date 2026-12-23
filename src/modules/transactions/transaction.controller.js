@@ -1,3 +1,4 @@
+import { financialDateKey } from '../../core/utils/financial-date.js';
 import { buildAuditActor } from '../../core/audit/audit.constants.js';
 import {
   TRANSACTION_SORT_OPTIONS,
@@ -14,7 +15,7 @@ function formValues(transaction = null) {
     categoryId: transaction?.categoryId ?? '',
     description: transaction?.description ?? '',
     amount: transaction?.amount ?? '',
-    transactionDate: transaction?.transactionDateValue ?? new Date().toISOString().slice(0, 10),
+    transactionDate: transaction?.transactionDateValue ?? financialDateKey(),
     notes: transaction?.notes ?? '',
   };
 }
@@ -48,14 +49,16 @@ function buildPageUrl(filters, page) {
   return query ? `/transactions?${query}` : '/transactions';
 }
 
-async function renderTransactionForm(response, householdId, transaction = null) {
+async function renderTransactionForm(response, household, transaction = null) {
+  const options = await transactionService.getTransactionFormOptions(household.id);
   response.render('transactions/form', {
     pageTitle: transaction ? 'Editar movimiento' : 'Nuevo movimiento',
     values: formValues(transaction),
     transactionTypes: TRANSACTION_TYPE_OPTIONS,
     action: transaction ? `/transactions/${transaction.id}` : '/transactions',
     submitLabel: transaction ? 'Guardar cambios' : 'Guardar movimiento',
-    ...(await transactionService.getTransactionFormOptions(householdId)),
+    ...options,
+    accounts: options.accounts.filter((account) => account.currency === household.currency),
   });
 }
 
@@ -95,7 +98,7 @@ export async function showTransaction(request, response) {
 }
 
 export async function showCreateTransaction(request, response) {
-  await renderTransactionForm(response, request.context.household.id);
+  await renderTransactionForm(response, request.context.household);
 }
 
 export async function showEditTransaction(request, response) {
@@ -103,7 +106,7 @@ export async function showEditTransaction(request, response) {
     request.context.household.id,
     request.validated.params.transactionId,
   );
-  await renderTransactionForm(response, request.context.household.id, transaction);
+  await renderTransactionForm(response, request.context.household, transaction);
 }
 
 export async function createTransaction(request, response) {

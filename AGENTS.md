@@ -77,6 +77,9 @@
 
 - Registro, login, logout, Argon2id, sesiones PostgreSQL, CSRF y rate limiting están implementados.
 - Selección de espacio, contexto de membresía, roles y matriz de permisos están implementados.
-- TOTP, códigos de recuperación, verificación de correo y restablecimiento de contraseña aún no están implementados.
-- La creación de espacios y la administración de integrantes todavía no están implementadas.
+- TOTP, códigos de recuperación, verificación de correo y rate limiting persistente están implementados; falta restablecimiento de contraseña.
+- La creación de espacios está implementada; falta la administración de integrantes.
+- Ingresos, gastos y presupuestos están implementados; faltan transferencias y otros módulos financieros.
+- Cada espacio tiene una moneda fija cuando existen cuentas o presupuestos. No reinterpretar registros históricos ni sumar monedas incompatibles.
+- Las fechas civiles financieras se resuelven en America/Panama.
 - No comenzar módulos financieros adicionales sin una tarea específica y un alcance definido.

@@ -108,8 +108,12 @@ function auditSnapshot(transaction) {
 }
 
 async function findReferences(database, householdId, data) {
+  const { currency } = await database.household.findUniqueOrThrow({
+    where: { id: householdId },
+    select: { currency: true },
+  });
   const account = await database.account.findFirst({
-    where: { id: data.accountId, householdId, active: true },
+    where: { id: data.accountId, householdId, active: true, currency },
     select: { id: true, name: true, currency: true },
   });
   if (!account) {
@@ -234,6 +238,9 @@ export function updateTransaction(householdId, transactionId, data, actor) {
     const references = await findReferences(database, householdId, data);
     if (references.error) {
       return references;
+    }
+    if (before.account.currency !== references.account.currency) {
+      return { error: 'TRANSACTION_CURRENCY_LOCKED' };
     }
 
     const updated = await database.transaction.update({

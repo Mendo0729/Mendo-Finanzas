@@ -147,7 +147,7 @@ function initializeCategoryChart() {
 
     marker.style.background = palette[index % palette.length];
     name.textContent = `${item.name ?? 'Sin categoría'} · ${percentage}%`;
-    amount.textContent = formatCurrency(item.amount, 'USD');
+    amount.textContent = formatCurrency(item.amount, chart.dataset.currency || 'USD');
     row.append(marker, name, amount);
     list.append(row);
   });

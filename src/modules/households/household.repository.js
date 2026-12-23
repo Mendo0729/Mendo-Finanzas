@@ -10,6 +10,7 @@ const householdSelect = Object.freeze({
   createdBy: true,
   createdAt: true,
   updatedAt: true,
+  _count: { select: { accounts: true, budgets: true } },
 });
 
 export function listMembershipsForUser(userId) {
@@ -99,6 +100,8 @@ export function findHouseholdForUpdate(userId, householdId) {
 
 export function updateHousehold(userId, householdId, data, actor) {
   return prisma.$transaction(async (transaction) => {
+    // Hold the household row while checking currency-dependent records.
+    await transaction.$queryRaw`SELECT id FROM "households" WHERE id = ${householdId} FOR UPDATE`;
     const membership = await transaction.householdMember.findUnique({
       where: {
         householdId_userId: {
@@ -110,10 +113,19 @@ export function updateHousehold(userId, householdId, data, actor) {
     });
 
     if (!membership) {
-      return null;
+      return { error: 'HOUSEHOLD_NOT_FOUND' };
     }
 
     const before = membership.household;
+    if (before.currency !== data.currency) {
+      const [accounts, budgets] = await Promise.all([
+        transaction.account.count({ where: { householdId } }),
+        transaction.budget.count({ where: { householdId } }),
+      ]);
+      if (accounts || budgets) {
+        return { error: 'HOUSEHOLD_CURRENCY_LOCKED' };
+      }
+    }
     const household = await transaction.household.update({
       where: { id: householdId },
       data,
@@ -133,6 +145,6 @@ export function updateHousehold(userId, householdId, data, actor) {
       }),
     });
 
-    return household;
+    return { household };
   });
 }

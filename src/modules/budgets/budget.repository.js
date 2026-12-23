@@ -65,8 +65,18 @@ export function findBudget(householdId, budgetId) {
   });
 }
 
-export function listBudgetsForMonth(householdId, monthStart, nextMonthStart) {
+export function listBudgetsForMonth(householdId, monthStart, nextMonthStart, today) {
   return prisma.$transaction(async (database) => {
+    const household = await database.household.findUniqueOrThrow({
+      where: { id: householdId },
+      select: { currency: true },
+    });
+    const otherCurrencyAccounts = await database.account.findMany({
+      where: { householdId, currency: { not: household.currency } },
+      select: { currency: true },
+      distinct: ['currency'],
+      orderBy: { currency: 'asc' },
+    });
     const budgets = await database.budget.findMany({
       where: { householdId, monthStart },
       select: budgetSelect,
@@ -85,17 +95,23 @@ export function listBudgetsForMonth(householdId, monthStart, nextMonthStart) {
               transactionType: EXPENSE_TRANSACTION_TYPE,
               status: CONFIRMED_TRANSACTION_STATUS,
               deletedAt: null,
-              transactionDate: { gte: monthStart, lt: nextMonthStart },
+              transactionDate: { gte: monthStart, lt: nextMonthStart, lte: today },
+              account: { currency: household.currency },
             },
             _sum: { amount: true },
           });
 
-    return { budgets, expenseRows };
+    return {
+      budgets,
+      expenseRows,
+      otherCurrencies: otherCurrencyAccounts.map(({ currency }) => currency),
+    };
   });
 }
 
 export function createBudget(householdId, data, actor) {
   return prisma.$transaction(async (database) => {
+    await database.$queryRaw`SELECT id FROM "households" WHERE id = ${householdId} FOR SHARE`;
     const category = await findExpenseCategory(database, householdId, data.categoryId);
     if (!category) {
       return { error: 'CATEGORY_NOT_FOUND' };
