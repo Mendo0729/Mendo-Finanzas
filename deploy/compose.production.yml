@@ -1,0 +1,113 @@
+# Use the existing Compose project name when adopting this stack.
+name: ${COMPOSE_PROJECT_NAME:?Set the existing Compose project name}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    container_name: ${DB_CONTAINER_NAME:-mendo-finanzas-db}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set the existing database name}
+      POSTGRES_USER: ${POSTGRES_USER:?Set the existing database user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the existing database password}
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  app:
+    image: mendo-finanzas:${APP_IMAGE_TAG:?Set a unique release tag}
+    container_name: ${APP_CONTAINER_NAME:-mendo-finanzas-app}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: production
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      APP_URL: ${APP_URL:?Set the HTTPS public URL}
+      DATABASE_URL: ${DATABASE_URL:?Set the existing database connection URL}
+      SESSION_SECRET: ${SESSION_SECRET:?Preserve the existing session secret}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Preserve the existing MFA encryption key}
+      RESEND_API_KEY: ${RESEND_API_KEY:?Set the existing Resend key}
+      EMAIL_FROM: ${EMAIL_FROM:?Set the verified email sender}
+    expose:
+      - '3000'
+    networks:
+      - database
+      - proxy
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(4000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  migrate:
+    image: mendo-finanzas-migrate:${APP_IMAGE_TAG:?Set a unique release tag}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: migrate
+    profiles:
+      - tools
+    restart: 'no'
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set the existing database connection URL}
+    networks:
+      - database
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  database:
+    internal: true
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK_NAME:-proxy}
+
+volumes:
+  database:
+    external: true
+    name: ${POSTGRES_VOLUME_NAME:?Set the exact existing PostgreSQL volume name}

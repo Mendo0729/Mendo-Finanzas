@@ -21,3 +21,10 @@ results/
 
 # Local deployment configuration may contain production credentials.
 compose.prod.yml
+
+# Production credentials and database archives (never commit).
+/deploy/production.env
+*.dump
+*.dump.sha256
+*.backup
+/backups/

@@ -101,3 +101,20 @@ jobs:
 
           curl --fail --silent --show-error http://127.0.0.1:3000/auth/login > login.html
           grep -q 'Iniciar sesión' login.html
+
+  production-container:
+    name: Production Docker and recovery smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check deployment scripts
+        run: |
+          for script in deploy/scripts/*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Build, run, back up and restore isolated production stack
+        run: bash deploy/scripts/ci-smoke.sh
