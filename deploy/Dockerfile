@@ -17,8 +17,11 @@ USER node
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 
 FROM dependencies AS production-dependencies
-RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund \
-    && test -d node_modules/.prisma/client
+# The Prisma CLI is an optional peer of @prisma/client and can survive pruning.
+RUN npm prune --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund \
+    && rm -rf node_modules/prisma node_modules/.bin/prisma node_modules/@prisma/config node_modules/@prisma/engines \
+    && test -d node_modules/.prisma/client \
+    && test ! -e node_modules/.bin/prisma
 
 FROM base AS production
 ENV NODE_ENV=production PORT=3000
