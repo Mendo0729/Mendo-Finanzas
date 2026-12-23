@@ -11,7 +11,8 @@ La base técnica y funcional disponible incluye:
 - Arquitectura backend modular.
 - Registro, login y logout.
 - MFA mediante TOTP y códigos de recuperación.
-- Contraseñas protegidas con Argon2id.
+- Contraseñas protegidas con Argon2id, cambio y restablecimiento por correo.
+- TOTP protegido contra reutilización, invalidación de sesiones por cambio de contraseña y limpieza horaria de sesiones vencidas.
 - Sesiones persistidas en PostgreSQL.
 - Protección CSRF, Helmet, CSP y rate limiting para autenticación.
 - Creación, selección y contexto de espacios financieros.
@@ -21,12 +22,11 @@ La base técnica y funcional disponible incluye:
 - Dashboard con saldos, ingresos, gastos, movimientos recientes y avance de presupuestos.
 - CRUD de ingresos, gastos y presupuestos, con anulación lógica, filtros y paginación.
 - Verificación de correo electrónico y rate limiting persistente en PostgreSQL.
-- Restricciones de integridad financiera y pruebas automatizadas.
+- Restricciones de integridad financiera, registro idempotente de movimientos y pruebas automatizadas.
 
 Bloqueadores pendientes para la versión `v1.0.0`:
 
 - Transferencias atómicas entre cuentas.
-- Recuperación de contraseña por correo.
 - Preparación del despliegue, HTTPS, backups y monitoreo.
 
 La base de datos productiva y el despliegue público no deben crearse hasta superar los controles previos a producción definidos para el proyecto.

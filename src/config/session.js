@@ -23,6 +23,10 @@ function resolveExpiration(sessionData, ttlMs) {
   return new Date(Date.now() + ttlMs);
 }
 
+export function pruneExpiredSessions({ client = prisma, now = new Date() } = {}) {
+  return client.session.deleteMany({ where: { expire: { lte: now } } });
+}
+
 export class PrismaSessionStore extends session.Store {
   constructor({ client = prisma, ttlMs = SESSION_TTL_MS } = {}) {
     super();
@@ -40,7 +44,9 @@ export class PrismaSessionStore extends session.Store {
         }
 
         if (record.expire <= new Date()) {
-          await this.client.session.deleteMany({ where: { sid: sessionId } });
+          await this.client.session.deleteMany({
+            where: { sid: sessionId, expire: { lte: new Date() } },
+          });
           callback(null, null);
           return;
         }

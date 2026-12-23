@@ -15,6 +15,7 @@ const TEST_PASSWORD = 'Frase de contraseña segura 2026';
 
 let server;
 let baseUrl;
+let previousAuthenticatedCookie;
 
 function parseCookie(setCookieHeader) {
   return setCookieHeader?.split(';', 1)[0] ?? null;
@@ -207,7 +208,53 @@ test('el login usa un mensaje genérico y regenera la sesión al autenticar', as
   const authenticatedCookie = parseCookie(loggedIn.headers.get('set-cookie'));
   assert.ok(authenticatedCookie);
   assert.notEqual(authenticatedCookie, cookie);
+  previousAuthenticatedCookie = authenticatedCookie;
 
   const user = await prisma.user.findUnique({ where: { email: TEST_EMAIL } });
   assert.ok(user.lastLoginAt);
+});
+
+test('restablecimiento por correo invalida sesiones anteriores y rechaza el segundo uso del enlace', async () => {
+  clearTestEmailOutbox();
+  const page = await request('/auth/forgot-password');
+  const cookie = parseCookie(page.headers.get('set-cookie'));
+  const csrf = extractCsrfToken(await page.text());
+  const missingCsrf = await request('/auth/forgot-password', {
+    cookie,
+    method: 'POST',
+    form: { email: TEST_EMAIL },
+  });
+  assert.equal(missingCsrf.status, 403);
+  const sent = await request('/auth/forgot-password', {
+    cookie,
+    method: 'POST',
+    form: { _csrf: csrf, email: TEST_EMAIL },
+  });
+  assert.equal(sent.status, 200);
+  assert.match(await sent.text(), /Si existe una cuenta activa/);
+  const [{ resetUrl }] = readTestEmailOutbox();
+  const url = new URL(resetUrl);
+  const resetPage = await request(url.pathname + url.search, { cookie });
+  assert.equal(resetPage.status, 200);
+  assert.equal(resetPage.headers.get('cache-control'), 'no-store');
+  const token = url.searchParams.get('token');
+  const newPassword = 'Nueva-password-12345';
+  const form = {
+    _csrf: extractCsrfToken(await resetPage.text()),
+    token,
+    password: newPassword,
+    passwordConfirmation: newPassword,
+  };
+  const reset = await request('/auth/reset-password', { method: 'POST', cookie, form });
+  assert.equal(reset.status, 303);
+  const staleSession = await request('/security', { cookie: previousAuthenticatedCookie });
+  assert.equal(staleSession.status, 401);
+  const retryPage = await request(url.pathname + url.search);
+  const retryCookie = parseCookie(retryPage.headers.get('set-cookie'));
+  const repeat = await request('/auth/reset-password', {
+    method: 'POST',
+    cookie: retryCookie,
+    form: { ...form, _csrf: extractCsrfToken(await retryPage.text()) },
+  });
+  assert.equal(repeat.status, 400);
 });

@@ -190,6 +190,25 @@ export async function listFormOptions(householdId) {
 
 export function createTransaction(householdId, data, actor) {
   return prisma.$transaction(async (database) => {
+    if (data.idempotencyKey) {
+      const lockKey = `transaction:${householdId}:${actor.userId}:${data.idempotencyKey}`;
+      await database.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))::text`;
+      const previous = await database.transaction.findFirst({
+        where: { householdId, createdBy: actor.userId, idempotencyKey: data.idempotencyKey },
+        select: transactionSelect,
+      });
+      if (previous) {
+        const matches =
+          previous.accountId === data.accountId &&
+          previous.categoryId === data.categoryId &&
+          previous.transactionType === data.transactionType &&
+          previous.amount.equals(data.amount) &&
+          previous.description === data.description &&
+          previous.notes === (data.notes ?? null) &&
+          previous.transactionDate.getTime() === data.transactionDate.getTime();
+        return matches ? { transaction: previous } : { error: 'IDEMPOTENCY_CONFLICT' };
+      }
+    }
     const references = await findReferences(database, householdId, data);
     if (references.error) {
       return references;
@@ -201,6 +220,7 @@ export function createTransaction(householdId, data, actor) {
         accountId: references.account.id,
         categoryId: references.category.id,
         createdBy: actor.userId,
+        idempotencyKey: data.idempotencyKey,
         transactionType: data.transactionType,
         amount: data.amount,
         description: data.description,

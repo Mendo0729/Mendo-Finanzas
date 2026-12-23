@@ -165,6 +165,22 @@ export const transactionBodySchema = Object.freeze({
   },
 });
 
+export const createTransactionSchema = Object.freeze({
+  parse(value) {
+    const key = value?.idempotencyKey;
+    if (
+      typeof key !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)
+    ) {
+      throw schemaError(
+        'idempotencyKey',
+        'El formulario expiró. Abre un nuevo formulario de movimiento.',
+      );
+    }
+    return { ...transactionBodySchema.parse(value), idempotencyKey: key.toLowerCase() };
+  },
+});
+
 export const transactionIdSchema = Object.freeze({
   parse(value) {
     return { transactionId: bigint(value?.transactionId, 'transactionId') };

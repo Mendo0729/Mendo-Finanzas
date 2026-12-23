@@ -30,7 +30,7 @@ export async function loadCurrentUser(request, response, next) {
   try {
     const user = await authRepository.findActiveUserById(userId);
 
-    if (!user) {
+    if (!user || (request.session.sessionVersion ?? 0) !== user.sessionVersion) {
       delete request.session.userId;
       next();
       return;

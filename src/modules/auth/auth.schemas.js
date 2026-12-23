@@ -97,3 +97,38 @@ export const recoveryCodeSchema = {
     return { recoveryCode: text(value?.recoveryCode).trim() };
   },
 };
+
+function parseNewPassword(value) {
+  const password = text(value?.password);
+  if (password.length < 12 || password.length > 128) {
+    throw new FormSchemaError([
+      { path: ['password'], message: 'La contraseña debe tener entre 12 y 128 caracteres.' },
+    ]);
+  }
+  if (password !== text(value?.passwordConfirmation)) {
+    throw new FormSchemaError([
+      { path: ['passwordConfirmation'], message: 'Las contraseñas no coinciden.' },
+    ]);
+  }
+  return password;
+}
+
+export const resetPasswordSchema = {
+  parse(value) {
+    const token = text(value?.token);
+    if (!/^[A-Za-z0-9_-]{40,100}$/.test(token))
+      throw new FormSchemaError([{ path: ['token'], message: 'Enlace inválido.' }]);
+    return { token, password: parseNewPassword(value) };
+  },
+};
+
+export const changePasswordSchema = {
+  parse(value) {
+    const currentPassword = text(value?.currentPassword);
+    if (!currentPassword || currentPassword.length > 128)
+      throw new FormSchemaError([
+        { path: ['currentPassword'], message: 'Ingresa tu contraseña actual.' },
+      ]);
+    return { currentPassword, password: parseNewPassword(value) };
+  },
+};

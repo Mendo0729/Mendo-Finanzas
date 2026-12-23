@@ -32,3 +32,22 @@ test('touch renueva únicamente la expiración y no sobrescribe el contenido de 
   assert.equal(updateArguments.data.expire.toISOString(), expires.toISOString());
   assert.equal(Object.hasOwn(updateArguments.data, 'sess'), false);
 });
+
+test('la limpieza solo selecciona sesiones vencidas', async () => {
+  const { pruneExpiredSessions } = await import('../../src/config/session.js');
+  const now = new Date('2030-01-01T00:00:00Z');
+  let args;
+  const result = await pruneExpiredSessions({
+    now,
+    client: {
+      session: {
+        deleteMany(value) {
+          args = value;
+          return Promise.resolve({ count: 2 });
+        },
+      },
+    },
+  });
+  assert.deepEqual(args, { where: { expire: { lte: now } } });
+  assert.equal(result.count, 2);
+});

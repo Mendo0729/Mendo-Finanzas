@@ -127,9 +127,64 @@ export function consumeEmailVerificationToken(
   });
 }
 
-export function updateLastLogin(userId, client = prisma) {
-  return client.user.update({
-    where: { id: userId },
+export async function updateLastLogin(userId, sessionVersion, mfaVerified, client = prisma) {
+  const result = await client.user.updateMany({
+    where: {
+      id: userId,
+      sessionVersion,
+      status: USER_STATUS_ACTIVE,
+      emailVerifiedAt: { not: null },
+      ...(mfaVerified ? {} : { OR: [{ mfa: null }, { mfa: { enabled: false } }] }),
+    },
     data: { lastLoginAt: new Date() },
+  });
+  if (result.count !== 1) return null;
+  return client.user.findFirst({
+    where: { id: userId, sessionVersion, status: USER_STATUS_ACTIVE },
+  });
+}
+
+export function updatePassword(
+  { userId, sessionVersion, passwordHash, tokenHash = null },
+  database = prisma,
+) {
+  return database.$transaction(async (db) => {
+    const initialToken = tokenHash ? await db.authToken.findUnique({ where: { tokenHash } }) : null;
+    if (tokenHash && !initialToken) return false;
+    const id = initialToken?.userId ?? userId;
+    await db.$queryRaw`SELECT pg_advisory_xact_lock(${id})::text`;
+    const now = new Date();
+    if (tokenHash) {
+      const token = await db.authToken.findUnique({ where: { tokenHash } });
+      if (!token || token.tokenType !== 2 || token.usedAt || token.expiresAt <= now) return false;
+    }
+    const updated = await db.user.updateMany({
+      where: {
+        id,
+        status: USER_STATUS_ACTIVE,
+        emailVerifiedAt: { not: null },
+        ...(tokenHash ? {} : { sessionVersion }),
+      },
+      data: { passwordHash, sessionVersion: { increment: 1 } },
+    });
+    if (updated.count !== 1) return false;
+    await db.authToken.updateMany({
+      where: { userId: id, tokenType: 2, usedAt: null },
+      data: { usedAt: now },
+    });
+    return true;
+  });
+}
+
+export function findUsablePasswordResetToken(tokenHash) {
+  return prisma.authToken.findFirst({
+    where: {
+      tokenHash,
+      tokenType: 2,
+      usedAt: null,
+      expiresAt: { gt: new Date() },
+      user: { status: USER_STATUS_ACTIVE, emailVerifiedAt: { not: null } },
+    },
+    select: { id: true },
   });
 }

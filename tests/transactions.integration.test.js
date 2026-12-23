@@ -233,3 +233,50 @@ test('el listado excluye movimientos anulados y otros espacios', async () => {
     true,
   );
 });
+
+test('dos solicitudes concurrentes con la misma clave crean un solo movimiento y una auditoría', async () => {
+  const { randomUUID } = await import('node:crypto');
+  const data = {
+    idempotencyKey: randomUUID(),
+    transactionType: 2,
+    accountId: accountA.id,
+    categoryId: expenseCategoryA.id,
+    description: 'Idempotencia concurrente',
+    amount: '11.20',
+    transactionDate: new Date('2026-07-13T00:00:00Z'),
+    notes: null,
+  };
+  const creator = actor(userA.id, householdA.id);
+  const [first, second] = await Promise.all([
+    transactionService.createTransaction(householdA.id, data, creator),
+    transactionService.createTransaction(householdA.id, data, creator),
+  ]);
+  assert.equal(first.id, second.id);
+  assert.equal(
+    await prisma.transaction.count({
+      where: { householdId: householdA.id, idempotencyKey: data.idempotencyKey },
+    }),
+    1,
+  );
+  assert.equal(
+    await prisma.auditLog.count({
+      where: {
+        householdId: householdA.id,
+        entityId: BigInt(first.id),
+        entityType: AUDIT_ENTITY_TYPES.TRANSACTION,
+        action: AUDIT_ACTIONS.CREATE,
+      },
+    }),
+    1,
+  );
+  await assert.rejects(
+    transactionService.createTransaction(householdA.id, { ...data, amount: '12.00' }, creator),
+    (error) => error.code === 'IDEMPOTENCY_CONFLICT',
+  );
+  const distinct = await transactionService.createTransaction(
+    householdA.id,
+    { ...data, idempotencyKey: randomUUID() },
+    creator,
+  );
+  assert.notEqual(first.id, distinct.id);
+});

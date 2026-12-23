@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { financialDateKey } from '../../core/utils/financial-date.js';
 import { buildAuditActor } from '../../core/audit/audit.constants.js';
 import {
@@ -54,6 +55,7 @@ async function renderTransactionForm(response, household, transaction = null) {
   response.render('transactions/form', {
     pageTitle: transaction ? 'Editar movimiento' : 'Nuevo movimiento',
     values: formValues(transaction),
+    idempotencyKey: transaction ? null : randomUUID(),
     transactionTypes: TRANSACTION_TYPE_OPTIONS,
     action: transaction ? `/transactions/${transaction.id}` : '/transactions',
     submitLabel: transaction ? 'Guardar cambios' : 'Guardar movimiento',

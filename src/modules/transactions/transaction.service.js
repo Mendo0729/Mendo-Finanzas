@@ -69,6 +69,12 @@ function hasActiveFilters(filters) {
 }
 
 function throwRepositoryError(error) {
+  if (error === 'IDEMPOTENCY_CONFLICT') {
+    throw new ConflictError(
+      'Este formulario ya fue utilizado. Abre un nuevo formulario para registrar otro movimiento.',
+      { code: error },
+    );
+  }
   if (error === 'TRANSACTION_CURRENCY_LOCKED') {
     throw new ConflictError('No se puede cambiar la moneda de un movimiento histórico.', {
       code: error,
