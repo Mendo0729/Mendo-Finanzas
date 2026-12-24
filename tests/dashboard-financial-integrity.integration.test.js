@@ -129,6 +129,9 @@ test('dashboard y presupuestos respetan moneda, espacio, día local, saldo archi
   assert.equal(dashboard.balance, '319.00');
   assert.equal(dashboard.income, '200.00');
   assert.equal(dashboard.expense, '21.00');
+  assert.equal(dashboard.netFlow, '179.00');
+  assert.equal(dashboard.savingsRate, 90);
+  assert.equal(dashboard.accountCount, 2);
   assert.deepEqual(dashboard.otherCurrencies, ['EUR']);
   assert.equal(dashboard.monthlySeries.at(-1).income, '200.00');
   assert.equal(dashboard.categoryExpenses.length, 5);
@@ -139,6 +142,11 @@ test('dashboard y presupuestos respetan moneda, espacio, día local, saldo archi
   assert.ok(
     dashboard.recentTransactions.every((item) => item.transactionDate <= date('2026-12-23')),
   );
+
+  const externalDashboard = await getDashboardData(external, now);
+  assert.equal(externalDashboard.netFlow, '-1000.00');
+  assert.equal(externalDashboard.savingsRate, null);
+  assert.equal(externalDashboard.accountCount, 1);
 
   const overview = await getBudgetOverview(household.id, null, now);
   assert.deepEqual(overview.otherCurrencies, ['EUR']);

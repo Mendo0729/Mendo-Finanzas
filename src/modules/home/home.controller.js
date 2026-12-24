@@ -6,7 +6,7 @@ export async function showHome(_request, response) {
   const { currentHousehold } = response.locals;
 
   response.render('home', {
-    pageTitle: currentHousehold ? 'Dashboard' : 'Inicio',
+    pageTitle: currentHousehold ? 'Panel financiero' : 'Inicio',
     databaseStatus: health.database,
     environment: health.environment,
     dashboard: currentHousehold ? await getDashboardData(currentHousehold) : null,

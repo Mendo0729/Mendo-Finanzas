@@ -9,7 +9,7 @@
         <%- include('../partials/app-header', { headerEyebrow: 'Finanzas', headerTitle: pageTitle, primaryAction: null }) %>
         <div class="mf-workspace-content">
           <section class="mf-panel">
-            <div class="mf-page-intro"><div><h2>Nueva transferencia</h2><p>Registra un traslado realizado entre tus cuentas. SharedWallet no envía dinero ni se conecta con el banco.</p></div></div>
+            <div class="mf-page-intro"><div><h2>Nueva transferencia</h2><p>Registra un traslado realizado entre tus cuentas. Mendo Finanzas no envía dinero ni se conecta con el banco.</p></div></div>
             <% if (accounts.length < 2) { %>
               <div class="mf-empty-state"><p>Necesitas al menos dos cuentas activas en <%= currentHousehold.currency %> para registrar una transferencia.</p>
                 <a class="mf-button mf-button--ghost" href="/accounts">Ver cuentas</a>

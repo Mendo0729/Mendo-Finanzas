@@ -1,109 +1,46 @@
-<aside class="mf-sidebar" id="appSidebar" aria-label="Navegación principal del espacio">
-  <a class="mf-sidebar__brand text-decoration-none" href="/" aria-label="Ir al dashboard">
-    <span class="mf-brand-mark" aria-hidden="true">SW</span>
-    <span>
-      <strong>SharedWallet</strong>
-      <span><%= currentHousehold ? currentHousehold.name : 'Cuenta personal' %></span>
-    </span>
+<aside class="mf-sidebar" id="appSidebar" aria-label="Navegación principal">
+  <a class="mf-sidebar__brand" href="/" aria-label="Ir al panel financiero">
+    <strong>Mendo Finanzas</strong>
   </a>
 
-  <nav class="mf-sidebar__nav">
-    <a
-      class="mf-nav-link <%= activeSection === 'dashboard' ? 'is-active' : '' %>"
-      href="/"
-      <%- activeSection === 'dashboard' ? 'aria-current="page"' : '' %>
-    >
-      <span aria-hidden="true">⌂</span> Dashboard
-    </a>
-
-    <span class="mf-nav-label">Administración</span>
-
-    <% if (householdPermissions.includes('accounts:view')) { %>
-      <a
-        class="mf-nav-link <%= activeSection === 'accounts' ? 'is-active' : '' %>"
-        href="/accounts"
-        <%- activeSection === 'accounts' ? 'aria-current="page"' : '' %>
-      >
-        <span aria-hidden="true">▣</span> Cuentas
-      </a>
-    <% } %>
-
-    <% if (householdPermissions.includes('transactions:view')) { %>
-      <a
-        class="mf-nav-link <%= activeSection === 'transactions' ? 'is-active' : '' %>"
-        href="/transactions"
-        <%- activeSection === 'transactions' ? 'aria-current="page"' : '' %>
-      >
-        <span aria-hidden="true">↕</span> Movimientos
-      </a>
-      <a class="mf-nav-link <%= activeSection === 'transfers' ? 'is-active' : '' %>" href="/transfers"
-        <%- activeSection === 'transfers' ? 'aria-current="page"' : '' %>>
-        <span aria-hidden="true">⇄</span> Transferencias
-      </a>
-    <% } %>
-
-    <% if (householdPermissions.includes('budgets:view')) { %>
-      <a
-        class="mf-nav-link <%= activeSection === 'budgets' ? 'is-active' : '' %>"
-        href="/budgets"
-        <%- activeSection === 'budgets' ? 'aria-current="page"' : '' %>
-      >
-        <span aria-hidden="true">◎</span> Presupuestos
-      </a>
-    <% } %>
-
-    <% if (householdPermissions.includes('categories:view')) { %>
-      <a
-        class="mf-nav-link <%= activeSection === 'categories' ? 'is-active' : '' %>"
-        href="/categories"
-        <%- activeSection === 'categories' ? 'aria-current="page"' : '' %>
-      >
-        <span aria-hidden="true">◇</span> Categorías
-      </a>
-    <% } %>
-
-    <a
-      class="mf-nav-link <%= activeSection === 'household' ? 'is-active' : '' %>"
-      href="<%= currentHousehold ? '/households/current' : '/households/select' %>"
-      <%- activeSection === 'household' ? 'aria-current="page"' : '' %>
-    >
-      <span aria-hidden="true">⌂</span> Espacio financiero
-    </a>
-
-    <% if (householdPermissions.includes('members:view')) { %>
-      <a class="mf-nav-link <%= activeSection === 'members' ? 'is-active' : '' %>" href="/members"
-        <%- activeSection === 'members' ? 'aria-current="page"' : '' %>>
-        <span aria-hidden="true">♙</span> Integrantes
-      </a>
-    <% } %>
-    <a class="mf-nav-link <%= activeSection === 'invitations' ? 'is-active' : '' %>" href="/members/invitations"
-      <%- activeSection === 'invitations' ? 'aria-current="page"' : '' %>>
-      <span aria-hidden="true">✉</span> Mis invitaciones
-    </a>
-    <a
-      class="mf-nav-link <%= activeSection === 'security' ? 'is-active' : '' %>"
-      href="/security"
-      <%- activeSection === 'security' ? 'aria-current="page"' : '' %>
-    >
-      <span aria-hidden="true">◉</span> Seguridad
-    </a>
+  <nav class="mf-sidebar__nav" aria-label="Principal">
+    <% const navigation = [
+      { section: 'dashboard', href: '/', label: 'Panel' },
+      { section: 'transactions', href: '/transactions', label: 'Movimientos', permission: 'transactions:view' },
+      { section: 'accounts', href: '/accounts', label: 'Cuentas', permission: 'accounts:view' },
+      { section: 'transfers', href: '/transfers', label: 'Transferencias', permission: 'transactions:view' },
+      { section: 'budgets', href: '/budgets', label: 'Presupuestos', permission: 'budgets:view' },
+      { section: 'categories', href: '/categories', label: 'Categorías', permission: 'categories:view' },
+      { section: 'household', href: currentHousehold ? '/households/current' : '/households/select', label: 'Espacio financiero' },
+      { section: 'members', href: '/members', label: 'Integrantes', permission: 'members:view' },
+      { section: 'invitations', href: '/members/invitations', label: 'Mis invitaciones' },
+      { section: 'security', href: '/security', label: 'Seguridad' },
+    ]; %>
+    <% navigation.forEach((item) => { %>
+      <% if (!item.permission || householdPermissions.includes(item.permission)) { %>
+        <a class="mf-nav-link <%= activeSection === item.section ? 'is-active' : '' %>"
+          href="<%= item.href %>"
+          <%- activeSection === item.section ? 'aria-current="page"' : '' %>>
+          <%= item.label %>
+        </a>
+      <% } %>
+    <% }) %>
   </nav>
 
-  <div class="mf-sidebar__profile flex-column align-items-stretch gap-3">
-    <div class="d-flex align-items-center gap-2">
-      <div class="mf-avatar"><%= currentUser.name.charAt(0).toUpperCase() %></div>
-      <div class="mf-profile-copy">
-        <strong><%= currentUser.name %></strong>
-        <span><%= currentHouseholdRole?.label ?? 'Usuario' %></span>
-      </div>
+  <div class="mf-sidebar__profile">
+    <% if (currentHousehold) { %>
+      <a class="mf-sidebar__switch" href="/households/select">
+        <strong><%= currentHousehold.name %> · <%= currentHousehold.currency %></strong>
+        <span>Cambiar espacio</span>
+      </a>
+    <% } %>
+    <div class="mf-profile-copy">
+      <strong><%= currentUser.name %></strong>
+      <span><%= currentHouseholdRole?.label ?? 'Usuario' %></span>
     </div>
-
     <form method="post" action="/auth/logout">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-      <button class="mf-button mf-button--danger-ghost w-100" type="submit">
-        <span aria-hidden="true">↪</span>
-        <span>Cerrar sesión</span>
-      </button>
+      <button class="mf-button mf-button--danger-ghost w-100" type="submit">Cerrar sesión</button>
     </form>
   </div>
 </aside>
