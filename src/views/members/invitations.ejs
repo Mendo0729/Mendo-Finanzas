@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+  <%- include('../partials/head') %>
+  <body class="mf-app-body">
+    <div class="mf-workspace-shell">
+      <%- include('../partials/app-sidebar', { activeSection: 'invitations' }) %>
+      <button class="mf-sidebar-backdrop" type="button" data-sidebar-close aria-label="Cerrar menú"></button>
+      <main class="mf-workspace-main">
+        <%- include('../partials/app-header', { headerEyebrow: 'Espacios financieros', headerTitle: pageTitle, primaryAction: null }) %>
+        <div class="mf-workspace-content">
+          <section class="mf-panel">
+            <div class="mf-page-intro"><div><h2>Invitaciones recibidas</h2><p>Solo aparecen las invitaciones vigentes dirigidas a tu correo verificado.</p></div></div>
+            <% if (!invitations.length) { %><div class="mf-empty-state">No tienes invitaciones pendientes.</div><% } %>
+            <% invitations.forEach(invitation => { %>
+              <article class="mf-page-card">
+                <h3><%= invitation.householdName %></h3>
+                <p>Invitación de <%= invitation.issuerName %> · <span class="mf-badge"><%= invitation.role.label %></span></p>
+                <p>Vence el <%= invitation.expiresAt.toLocaleString('es-PA', { timeZone: 'America/Panama' }) %></p>
+                <div class="mf-form-actions">
+                  <form method="post" action="/members/invitations/<%= invitation.id %>/accept">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <button class="mf-button mf-button--primary" type="submit">Aceptar</button>
+                  </form>
+                  <form method="post" action="/members/invitations/<%= invitation.id %>/decline">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <button class="mf-button mf-button--ghost" type="submit">Rechazar</button>
+                  </form>
+                </div>
+              </article>
+            <% }) %>
+            <div class="mf-form-actions"><a class="mf-button mf-button--ghost" href="/households/select">Ver mis espacios</a></div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

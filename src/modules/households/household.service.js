@@ -131,6 +131,9 @@ export async function updateHousehold(userId, rawHouseholdId, data, actor) {
 
   try {
     const result = await householdRepository.updateHousehold(userId, householdId, data, actor);
+    if (result.error === 'HOUSEHOLD_UPDATE_DENIED') {
+      throw new AuthorizationError('Tu rol no permite editar el espacio.', { code: result.error });
+    }
     if (result.error === 'HOUSEHOLD_CURRENCY_LOCKED') {
       throw new ConflictError(
         'No se puede cambiar la moneda de un espacio que ya tiene cuentas o presupuestos.',

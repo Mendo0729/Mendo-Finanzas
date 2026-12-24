@@ -1,7 +1,7 @@
 import { prisma } from '../../config/database.js';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../../core/audit/audit.constants.js';
 import { DEFAULT_HOUSEHOLD_CATEGORIES } from './household.constants.js';
-import { HOUSEHOLD_ROLES } from './household.roles.js';
+import { HOUSEHOLD_ROLES, HOUSEHOLD_PERMISSIONS, roleHasPermission } from './household.roles.js';
 
 const householdSelect = Object.freeze({
   id: true,
@@ -114,6 +114,10 @@ export function updateHousehold(userId, householdId, data, actor) {
 
     if (!membership) {
       return { error: 'HOUSEHOLD_NOT_FOUND' };
+    }
+
+    if (!roleHasPermission(membership.role, HOUSEHOLD_PERMISSIONS.HOUSEHOLD_UPDATE)) {
+      return { error: 'HOUSEHOLD_UPDATE_DENIED' };
     }
 
     const before = membership.household;

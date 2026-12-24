@@ -306,3 +306,5 @@ Consulta [el procedimiento de producción](docs/production-deployment.md) para c
 ## Transferencias
 
 Consulta [transferencias entre cuentas](docs/transfers.md) para conocer las reglas, efectos sobre saldos y auditoría.
+
+Consulta [administración de integrantes e invitaciones](docs/members.md) para compartir espacios de manera segura.

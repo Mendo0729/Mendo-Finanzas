@@ -19,13 +19,14 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  mfa                 UserMfa?
-  recoveryCodes       RecoveryCode[]
-  createdHouseholds   Household[]       @relation("HouseholdCreator")
-  memberships         HouseholdMember[]
-  createdTransactions Transaction[]     @relation("TransactionCreator")
-  authTokens          AuthToken[]
-  auditLogs           AuditLog[]
+  mfa                  UserMfa?
+  recoveryCodes        RecoveryCode[]
+  createdHouseholds    Household[]           @relation("HouseholdCreator")
+  memberships          HouseholdMember[]
+  householdInvitations HouseholdInvitation[] @relation("InvitationIssuer")
+  createdTransactions  Transaction[]         @relation("TransactionCreator")
+  authTokens           AuthToken[]
+  auditLogs            AuditLog[]
 
   @@map("users")
 }
@@ -66,8 +67,9 @@ model Household {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  creator      User              @relation("HouseholdCreator", fields: [createdBy], references: [id])
+  creator      User                  @relation("HouseholdCreator", fields: [createdBy], references: [id])
   members      HouseholdMember[]
+  invitations  HouseholdInvitation[]
   accounts     Account[]
   categories   Category[]
   transactions Transaction[]
@@ -90,6 +92,26 @@ model HouseholdMember {
   @@id([householdId, userId])
   @@index([userId, householdId])
   @@map("household_members")
+}
+
+model HouseholdInvitation {
+  id          BigInt    @id @default(autoincrement())
+  householdId BigInt    @map("household_id")
+  invitedBy   BigInt    @map("invited_by")
+  email       String    @db.VarChar(254)
+  role        Int       @db.SmallInt
+  status      Int       @default(1) @db.SmallInt
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  issuer    User      @relation("InvitationIssuer", fields: [invitedBy], references: [id], onDelete: Restrict)
+
+  @@index([email, status, expiresAt])
+  @@index([householdId, status, expiresAt])
+  @@index([invitedBy])
+  @@map("household_invitations")
 }
 
 model Account {
