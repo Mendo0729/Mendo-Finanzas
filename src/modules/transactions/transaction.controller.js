@@ -73,6 +73,7 @@ export async function listTransactions(request, response) {
 
   response.render('transactions/index', {
     pageTitle: 'Movimientos',
+    today: financialDateKey(),
     transactionTypes: TRANSACTION_TYPE_OPTIONS,
     sortOptions: TRANSACTION_SORT_OPTIONS,
     ...options,

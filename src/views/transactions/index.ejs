@@ -4,271 +4,143 @@
   <body class="mf-app-body">
     <div class="mf-workspace-shell">
       <%- include('../partials/app-sidebar', { activeSection: 'transactions' }) %>
-      <button
-        class="mf-sidebar-backdrop"
-        type="button"
-        data-sidebar-close
-        aria-label="Cerrar menú"
-      ></button>
+      <button class="mf-sidebar-backdrop" type="button" data-sidebar-close aria-label="Cerrar menú"></button>
 
       <main class="mf-workspace-main">
         <%- include('../partials/app-header', {
           headerEyebrow: 'Finanzas',
           headerTitle: 'Movimientos',
+          headerSubtitle: pagination.total + ' movimiento' + (pagination.total === 1 ? '' : 's'),
           primaryAction: householdPermissions.includes('transactions:manage')
             ? { href: '/transactions/new', label: 'Nuevo movimiento' }
             : null,
         }) %>
 
-        <div class="mf-workspace-content">
-          <div class="mf-page-intro">
-            <div>
-              <span class="mf-page-kicker">Espacio financiero</span>
-              <h2>Ingresos y gastos</h2>
-              <p>Busca, filtra y ordena los ingresos y gastos registrados en el espacio activo.</p>
+        <div class="mf-workspace-content mf-movements-content">
+          <% const currentMonthStart = today.slice(0,7) + '-01';
+             const monthDate = new Date(currentMonthStart + 'T00:00:00Z');
+             const currentMonthEnd = new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth()+1, 0)).toISOString().slice(0,10);
+             const previousMonthStart = new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth()-1, 1)).toISOString().slice(0,10);
+             const previousMonthEnd = new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth(), 0)).toISOString().slice(0,10);
+             const period = !filters.fromDate && !filters.toDate ? 'all'
+               : filters.fromDate === currentMonthStart && filters.toDate === currentMonthEnd ? 'current'
+               : filters.fromDate === previousMonthStart && filters.toDate === previousMonthEnd ? 'previous'
+               : 'custom';
+          %>
+          <form class="mf-movement-filters" method="get" action="/transactions" aria-label="Filtros de movimientos">
+            <div class="mf-filter-row">
+              <input class="mf-input mf-filter-search" id="search" name="search" maxlength="100"
+                aria-label="Buscar por descripción" placeholder="Buscar por descripción" value="<%= filters.search %>" />
+              <select class="mf-select" id="accountId" name="accountId" aria-label="Cuenta">
+                <option value="">Todas las cuentas</option>
+                <% accounts.forEach((account) => { %>
+                  <option value="<%= account.id %>" <%= filters.accountId === account.id ? 'selected' : '' %>><%= account.name %> · <%= account.currency %></option>
+                <% }) %>
+              </select>
+              <select class="mf-select" id="categoryId" name="categoryId" aria-label="Categoría">
+                <option value="">Todas las categorías</option>
+                <% categories.forEach((category) => { %>
+                  <option value="<%= category.id %>" <%= filters.categoryId === category.id ? 'selected' : '' %>><%= category.categoryType === 1 ? 'Ingreso' : 'Gasto' %> · <%= category.name %></option>
+                <% }) %>
+              </select>
+              <select class="mf-select mf-quick-period" aria-label="Periodo" data-transaction-period
+                data-current-start="<%= currentMonthStart %>" data-current-end="<%= currentMonthEnd %>"
+                data-previous-start="<%= previousMonthStart %>" data-previous-end="<%= previousMonthEnd %>">
+                <option value="all" <%= period === 'all' ? 'selected' : '' %>>Todos los periodos</option>
+                <option value="current" <%= period === 'current' ? 'selected' : '' %>>Este mes</option>
+                <option value="previous" <%= period === 'previous' ? 'selected' : '' %>>Mes anterior</option>
+                <option value="custom" <%= period === 'custom' ? 'selected' : '' %>>Personalizado</option>
+              </select>
+              <button class="mf-button mf-button--primary" type="submit">Aplicar</button>
+            </div>
+            <details class="mf-movement-advanced" <%= period === 'custom' || filters.transactionType || filters.minAmount || filters.maxAmount || filters.sort !== sortOptions[0].value ? 'open' : '' %>>
+              <summary>Periodo y más filtros</summary>
+              <div class="mf-form-grid">
+                <div class="mf-form-field mf-form-field--4">
+                  <label for="fromDate">Desde</label>
+                  <input class="mf-input" id="fromDate" name="fromDate" type="date" value="<%= filters.fromDate %>" />
+                </div>
+                <div class="mf-form-field mf-form-field--4">
+                  <label for="toDate">Hasta</label>
+                  <input class="mf-input" id="toDate" name="toDate" type="date" value="<%= filters.toDate %>" />
+                </div>
+                <div class="mf-form-field mf-form-field--4">
+                  <label for="transactionType">Tipo</label>
+                  <select class="mf-select" id="transactionType" name="transactionType">
+                    <option value="">Todos</option>
+                    <% transactionTypes.forEach((type) => { %>
+                      <option value="<%= type.value %>" <%= Number(filters.transactionType) === type.value ? 'selected' : '' %>><%= type.label %></option>
+                    <% }) %>
+                  </select>
+                </div>
+                <div class="mf-form-field mf-form-field--4">
+                  <label for="minAmount">Monto mínimo</label>
+                  <input class="mf-input" id="minAmount" name="minAmount" inputmode="decimal" placeholder="0.00" value="<%= filters.minAmount %>" />
+                </div>
+                <div class="mf-form-field mf-form-field--4">
+                  <label for="maxAmount">Monto máximo</label>
+                  <input class="mf-input" id="maxAmount" name="maxAmount" inputmode="decimal" placeholder="0.00" value="<%= filters.maxAmount %>" />
+                </div>
+                <div class="mf-form-field mf-form-field--4">
+                  <label for="sort">Ordenar por</label>
+                  <select class="mf-select" id="sort" name="sort">
+                    <% sortOptions.forEach((option) => { %>
+                      <option value="<%= option.value %>" <%= filters.sort === option.value ? 'selected' : '' %>><%= option.label %></option>
+                    <% }) %>
+                  </select>
+                </div>
+              </div>
+              <div class="mf-form-actions"><button class="mf-button mf-button--primary" type="submit">Aplicar filtros</button></div>
+            </details>
+            <div class="mf-filter-footer">
+              <% if (hasActiveFilters) { %><span>Filtros activos · <a href="/transactions">Limpiar filtros</a></span><% } %>
               <a href="/transfers">Ver transferencias entre cuentas</a>
             </div>
-          </div>
-
-          <details class="mf-filter-panel mb-4"<%= hasActiveFilters ? ' open' : '' %>>
-            <summary aria-controls="transaction-filters-body">
-              <div class="mf-filter-panel__heading">
-                <span class="mf-page-kicker">Consulta avanzada</span>
-                <h2 id="transaction-filters-title">Filtros de movimientos</h2>
-                <p>Combina criterios y conserva los filtros al cambiar de página.</p>
-              </div>
-
-              <div class="mf-filter-panel__controls">
-                <% if (hasActiveFilters) { %>
-                  <span class="mf-filter-panel__status">Filtros activos</span>
-                <% } %>
-                <span class="mf-filter-panel__toggle">
-                  <span class="mf-filter-panel__toggle-closed">Mostrar filtros</span>
-                  <span class="mf-filter-panel__toggle-open">Ocultar filtros</span>
-                  <span class="mf-filter-panel__chevron" aria-hidden="true">⌄</span>
-                </span>
-              </div>
-            </summary>
-
-            <div
-              class="mf-filter-panel__body"
-              id="transaction-filters-body"
-              aria-labelledby="transaction-filters-title"
-            >
-              <form method="get" action="/transactions">
-                <div class="mf-form-grid">
-                  <div class="mf-form-field mf-form-field--8">
-                    <label for="search">Descripción</label>
-                    <input
-                      class="mf-input"
-                      id="search"
-                      name="search"
-                      maxlength="100"
-                      placeholder="Ej. supermercado"
-                      value="<%= filters.search %>"
-                    />
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--4">
-                    <label for="transactionType">Tipo</label>
-                    <select class="mf-select" id="transactionType" name="transactionType">
-                      <option value="">Todos</option>
-                      <% transactionTypes.forEach((type) => { %>
-                        <option
-                          value="<%= type.value %>"
-                          <%= Number(filters.transactionType) === type.value ? 'selected' : '' %>
-                        >
-                          <%= type.label %>
-                        </option>
-                      <% }) %>
-                    </select>
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--6">
-                    <label for="fromDate">Desde</label>
-                    <input
-                      class="mf-input"
-                      id="fromDate"
-                      name="fromDate"
-                      type="date"
-                      value="<%= filters.fromDate %>"
-                    />
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--6">
-                    <label for="toDate">Hasta</label>
-                    <input
-                      class="mf-input"
-                      id="toDate"
-                      name="toDate"
-                      type="date"
-                      value="<%= filters.toDate %>"
-                    />
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--6">
-                    <label for="accountId">Cuenta</label>
-                    <select class="mf-select" id="accountId" name="accountId">
-                      <option value="">Todas las cuentas</option>
-                      <% accounts.forEach((account) => { %>
-                        <option
-                          value="<%= account.id %>"
-                          <%= filters.accountId === account.id ? 'selected' : '' %>
-                        >
-                          <%= account.name %> · <%= account.currency %>
-                        </option>
-                      <% }) %>
-                    </select>
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--6">
-                    <label for="categoryId">Categoría</label>
-                    <select class="mf-select" id="categoryId" name="categoryId">
-                      <option value="">Todas las categorías</option>
-                      <% categories.forEach((category) => { %>
-                        <option
-                          value="<%= category.id %>"
-                          <%= filters.categoryId === category.id ? 'selected' : '' %>
-                        >
-                          <%= category.categoryType === 1 ? 'Ingreso' : 'Gasto' %> · <%=
-                          category.name %>
-                        </option>
-                      <% }) %>
-                    </select>
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--4">
-                    <label for="minAmount">Monto mínimo</label>
-                    <input
-                      class="mf-input"
-                      id="minAmount"
-                      name="minAmount"
-                      inputmode="decimal"
-                      placeholder="0.00"
-                      value="<%= filters.minAmount %>"
-                    />
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--4">
-                    <label for="maxAmount">Monto máximo</label>
-                    <input
-                      class="mf-input"
-                      id="maxAmount"
-                      name="maxAmount"
-                      inputmode="decimal"
-                      placeholder="0.00"
-                      value="<%= filters.maxAmount %>"
-                    />
-                  </div>
-
-                  <div class="mf-form-field mf-form-field--4">
-                    <label for="sort">Ordenar por</label>
-                    <select class="mf-select" id="sort" name="sort">
-                      <% sortOptions.forEach((option) => { %>
-                        <option
-                          value="<%= option.value %>"
-                          <%= filters.sort === option.value ? 'selected' : '' %>
-                        >
-                          <%= option.label %>
-                        </option>
-                      <% }) %>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="mf-form-actions">
-                  <button class="mf-button mf-button--primary" type="submit">Aplicar filtros</button>
-                  <a class="mf-button mf-button--ghost" href="/transactions">Limpiar</a>
-                </div>
-              </form>
-            </div>
-          </details>
-
-          <div class="mf-page-intro">
-            <div>
-              <span class="mf-page-kicker">Resultados</span>
-              <h2><%= pagination.total %> movimiento<%= pagination.total === 1 ? '' : 's' %></h2>
-              <p>
-                Página <%= pagination.currentPage %> de <%= pagination.totalPages %>. Se muestran hasta
-                <%= pagination.pageSize %> resultados por página.
-              </p>
-            </div>
-          </div>
+          </form>
 
           <% if (transactions.length > 0) { %>
-            <section class="mf-account-grid" aria-label="Listado de movimientos">
-              <% transactions.forEach((transaction) => { %>
-                <article class="mf-account-card">
-                  <div class="mf-account-card__head">
-                    <div>
-                      <h3><%= transaction.description %></h3>
-                      <p><%= transaction.transactionDateLabel %></p>
-                    </div>
-                    <span
-                      class="mf-badge <%= transaction.transactionType === 1 ? 'mf-badge--success' : 'mf-badge--danger' %>"
-                    >
-                      <%= transaction.transactionTypeLabel %>
-                    </span>
-                  </div>
-
-                  <dl class="mf-account-card__meta">
-                    <dt>Monto</dt>
-                    <dd
-                      data-currency-value="<%= transaction.transactionType === 1 ? transaction.amount : `-${transaction.amount}` %>"
-                      data-currency="<%= transaction.account.currency %>"
-                    ></dd>
-                    <dt>Cuenta</dt>
-                    <dd><%= transaction.account.name %></dd>
-                    <dt>Categoría</dt>
-                    <dd><%= transaction.category?.name ?? 'Sin categoría' %></dd>
-                  </dl>
-
-                  <% if (transaction.notes) { %>
-                    <p class="mb-0"><%= transaction.notes %></p>
-                  <% } %>
-
-                  <div class="mf-account-card__actions">
-                    <a class="mf-small-button" href="/transactions/<%= transaction.id %>">
-                      Ver detalle
-                    </a>
-                    <% if (householdPermissions.includes('transactions:manage')) { %>
-                      <a
-                        class="mf-small-button mf-small-button--primary"
-                        href="/transactions/<%= transaction.id %>/edit"
-                      >
-                        Editar
-                      </a>
-                    <% } %>
-                  </div>
-                </article>
-              <% }) %>
+            <section class="mf-data-table-wrap mf-movements-table-wrap" aria-label="Listado de movimientos">
+              <table class="mf-data-table mf-movements-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col">Categoría</th><th scope="col">Cuenta</th><th scope="col" class="mf-amount-cell">Monto</th>
+                    <% if (householdPermissions.includes('transactions:manage')) { %><th scope="col" class="text-end">Acciones</th><% } %>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% transactions.forEach((transaction) => { %>
+                    <tr>
+                      <td class="mf-date-cell"><%= transaction.transactionDateLabel %></td>
+                      <td>
+                        <a class="mf-movement-link" href="/transactions/<%= transaction.id %>"><%= transaction.description %></a>
+                        <% if (transaction.notes) { %><small class="mf-table-note"><%= transaction.notes %></small><% } %>
+                      </td>
+                      <td><%= transaction.category?.name ?? 'Sin categoría' %></td>
+                      <td><%= transaction.account.name %></td>
+                      <td class="mf-amount-cell <%= transaction.transactionType === 1 ? 'is-income' : 'is-expense' %>">
+                        <span data-currency-value="<%= transaction.transactionType === 1 ? transaction.amount : '-' + transaction.amount %>" data-currency="<%= transaction.account.currency %>" data-currency-signed></span>
+                      </td>
+                      <% if (householdPermissions.includes('transactions:manage')) { %>
+                        <td class="text-end"><a class="mf-small-button" href="/transactions/<%= transaction.id %>/edit" aria-label="Editar <%= transaction.description %>">Editar</a></td>
+                      <% } %>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
             </section>
           <% } else { %>
-            <section class="mf-empty-state">
-              <h2 class="h5">
-                <%= hasActiveFilters ? 'No hay movimientos que coincidan' : 'Aún no hay movimientos' %>
-              </h2>
-              <p class="mb-0">
-                <%= hasActiveFilters
-                  ? 'Ajusta o limpia los filtros para ampliar la búsqueda.'
-                  : 'Registra un ingreso o gasto para comenzar a construir tu historial.' %>
-              </p>
+            <section class="mf-panel mf-empty-state">
+              <h2 class="h5"><%= hasActiveFilters ? 'No hay movimientos que coincidan' : 'Aún no hay movimientos' %></h2>
+              <p class="mb-0"><%= hasActiveFilters ? 'Ajusta o limpia los filtros para ampliar la búsqueda.' : 'Registra un ingreso o gasto para comenzar a construir tu historial.' %></p>
+              <% if (!hasActiveFilters && householdPermissions.includes('transactions:manage')) { %><a href="/transactions/new">Nuevo movimiento</a><% } %>
             </section>
           <% } %>
 
           <% if (pagination.totalPages > 1) { %>
-            <nav class="mf-form-actions" aria-label="Paginación de movimientos">
-              <% if (pagination.previousUrl) { %>
-                <a class="mf-button mf-button--ghost" href="<%= pagination.previousUrl %>"
-                  >Página anterior</a
-                >
-              <% } %>
+            <nav class="mf-pagination" aria-label="Paginación de movimientos">
+              <% if (pagination.previousUrl) { %><a class="mf-button mf-button--ghost" href="<%= pagination.previousUrl %>">Página anterior</a><% } %>
               <span>Página <%= pagination.currentPage %> de <%= pagination.totalPages %></span>
-              <% if (pagination.nextUrl) { %>
-                <a class="mf-button mf-button--primary" href="<%= pagination.nextUrl %>"
-                  >Página siguiente</a
-                >
-              <% } %>
+              <% if (pagination.nextUrl) { %><a class="mf-button mf-button--ghost" href="<%= pagination.nextUrl %>">Página siguiente</a><% } %>
             </nav>
           <% } %>
         </div>

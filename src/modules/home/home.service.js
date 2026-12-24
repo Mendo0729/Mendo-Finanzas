@@ -300,6 +300,16 @@ export async function getDashboardData(household, now = new Date()) {
     balance: balance.toFixed(2),
     income: income.toFixed(2),
     expense: expense.toFixed(2),
+    accountCount: baseCurrencyAccounts.length,
+    netFlow: income.minus(expense).toFixed(2),
+    savingsRate: income.isZero()
+      ? null
+      : income
+          .minus(expense)
+          .dividedBy(income)
+          .times(100)
+          .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
+          .toNumber(),
     incomeChange: percentageChange(income, previousIncome),
     expenseChange: percentageChange(expense, previousExpense),
     monthlySeries: buildMonthlySeries(historyTransactions, historyStart, 12),
