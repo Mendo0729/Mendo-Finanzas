@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+import { TRANSACTION_STATUSES, TRANSACTION_TYPES } from '../transactions/transaction.constants.js';
 import { prisma } from '../../config/database.js';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../../core/audit/audit.constants.js';
 
@@ -17,12 +19,41 @@ const accountSelect = Object.freeze({
   _count: { select: { transactions: true } },
 });
 
-export function listAccounts(householdId) {
-  return prisma.account.findMany({
-    where: { householdId },
-    select: accountSelect,
-    orderBy: [{ active: 'desc' }, { name: 'asc' }],
-  });
+export function listAccounts(householdId, asOfDate) {
+  return prisma.$transaction(
+    async (db) => {
+      const accounts = await db.account.findMany({
+        where: { householdId },
+        select: accountSelect,
+        orderBy: [{ active: 'desc' }, { name: 'asc' }],
+      });
+      const rows = await db.transaction.groupBy({
+        by: ['accountId', 'transactionType'],
+        where: {
+          householdId,
+          deletedAt: null,
+          status: TRANSACTION_STATUSES.CONFIRMED,
+          transactionDate: { lte: asOfDate },
+        },
+        _sum: { amount: true },
+      });
+      const balances = new Map(
+        accounts.map((account) => [account.id, new Prisma.Decimal(account.initialBalance)]),
+      );
+      for (const row of rows) {
+        const balance = balances.get(row.accountId);
+        const amount = row._sum.amount;
+        if (balance && amount) {
+          const positive = [TRANSACTION_TYPES.INCOME, TRANSACTION_TYPES.TRANSFER_IN].includes(
+            row.transactionType,
+          );
+          balances.set(row.accountId, positive ? balance.plus(amount) : balance.minus(amount));
+        }
+      }
+      return accounts.map((account) => ({ ...account, currentBalance: balances.get(account.id) }));
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
 }
 
 export function findAccount(householdId, accountId) {

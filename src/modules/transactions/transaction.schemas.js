@@ -165,19 +165,63 @@ export const transactionBodySchema = Object.freeze({
   },
 });
 
+function idempotencyKey(key) {
+  if (
+    typeof key !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)
+  ) {
+    throw schemaError(
+      'idempotencyKey',
+      'El formulario expiró. Abre un nuevo formulario de movimiento.',
+    );
+  }
+  return key.toLowerCase();
+}
+
 export const createTransactionSchema = Object.freeze({
   parse(value) {
-    const key = value?.idempotencyKey;
-    if (
-      typeof key !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)
-    ) {
-      throw schemaError(
-        'idempotencyKey',
-        'El formulario expiró. Abre un nuevo formulario de movimiento.',
-      );
+    return {
+      ...transactionBodySchema.parse(value),
+      idempotencyKey: idempotencyKey(value?.idempotencyKey),
+    };
+  },
+});
+
+export const createTransferSchema = Object.freeze({
+  parse(value) {
+    const sourceAccountId = bigint(value?.sourceAccountId, 'sourceAccountId');
+    const destinationAccountId = bigint(value?.destinationAccountId, 'destinationAccountId');
+    if (sourceAccountId === destinationAccountId) {
+      throw schemaError('destinationAccountId', 'Selecciona dos cuentas diferentes.');
     }
-    return { ...transactionBodySchema.parse(value), idempotencyKey: key.toLowerCase() };
+    return {
+      sourceAccountId,
+      destinationAccountId,
+      idempotencyKey: idempotencyKey(value?.idempotencyKey),
+      description: text(value?.description, 'description', { max: 160 }),
+      amount: money(value?.amount),
+      transactionDate: transactionDate(value?.transactionDate),
+      notes: text(value?.notes, 'notes', { max: 1000, required: false }),
+    };
+  },
+});
+
+export const transferIdSchema = Object.freeze({
+  parse(value) {
+    const transferGroupId = value?.transferGroupId;
+    if (
+      typeof transferGroupId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transferGroupId)
+    ) {
+      throw schemaError('transferGroupId', 'Selecciona una transferencia válida.');
+    }
+    return { transferGroupId: transferGroupId.toLowerCase() };
+  },
+});
+
+export const transferQuerySchema = Object.freeze({
+  parse(value) {
+    return { page: page(value?.page) };
   },
 });
 

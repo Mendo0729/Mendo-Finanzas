@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+  <%- include('../partials/head') %>
+  <body class="mf-app-body">
+    <div class="mf-workspace-shell">
+      <%- include('../partials/app-sidebar', { activeSection: 'transfers' }) %>
+      <button class="mf-sidebar-backdrop" type="button" data-sidebar-close aria-label="Cerrar menú"></button>
+      <main class="mf-workspace-main">
+        <%- include('../partials/app-header', { headerEyebrow: 'Finanzas', headerTitle: pageTitle, primaryAction: null }) %>
+        <div class="mf-workspace-content">
+          <article class="mf-account-card">
+            <div class="mf-account-card__head"><div><h2><%= transfer.description %></h2><p><%= transfer.date %></p></div>
+              <span class="mf-badge <%= transfer.active ? 'mf-badge--success' : 'mf-badge--danger' %>"><%= transfer.statusLabel %></span>
+            </div>
+            <dl class="mf-account-card__meta">
+              <dt>Cuenta de origen</dt><dd><%= transfer.sourceName %> · <%= transfer.sourceCurrency %></dd>
+              <dt>Cuenta de destino</dt><dd><%= transfer.destinationName %> · <%= transfer.destinationCurrency %></dd>
+              <dt>Monto</dt><dd data-currency-value="<%= transfer.amount %>" data-currency="<%= transfer.sourceCurrency %>"></dd>
+              <dt>Registrado por</dt><dd><%= transfer.creatorName %></dd>
+            </dl>
+            <% if (transfer.notes) { %><p><strong>Notas:</strong> <%= transfer.notes %></p><% } %>
+            <div class="mf-account-card__actions">
+              <a class="mf-small-button" href="/transfers">Volver al historial</a>
+              <% if (transfer.active && householdPermissions.includes('transactions:manage')) { %>
+                <details>
+                  <summary class="mf-small-button">Anular transferencia</summary>
+                  <p>Se anularán los dos movimientos; ambos saldos se recalcularán. El historial se conservará.</p>
+                  <form method="post" action="/transfers/<%= transfer.id %>/void">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <button class="mf-button mf-button--danger-ghost" type="submit">Confirmar anulación</button>
+                  </form>
+                </details>
+              <% } %>
+            </div>
+          </article>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

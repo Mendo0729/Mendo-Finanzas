@@ -1,3 +1,4 @@
+import { financialToday } from '../../core/utils/financial-date.js';
 import { Prisma } from '@prisma/client';
 
 import { ConflictError, NotFoundError } from '../../core/errors/app-error.js';
@@ -10,6 +11,7 @@ function mapAccount(account) {
     id: account.id.toString(),
     householdId: account.householdId.toString(),
     initialBalance: account.initialBalance.toFixed(2),
+    currentBalance: account.currentBalance?.toFixed(2) ?? null,
     creditLimit: account.creditLimit?.toFixed(2) ?? null,
     transactionCount: account._count.transactions,
     accountTypeLabel: getAccountTypeLabel(account.accountType),
@@ -25,8 +27,8 @@ function translateWriteError(error) {
   throw error;
 }
 
-export async function listAccounts(householdId) {
-  return (await accountRepository.listAccounts(householdId)).map(mapAccount);
+export async function listAccounts(householdId, now = new Date()) {
+  return (await accountRepository.listAccounts(householdId, financialToday(now))).map(mapAccount);
 }
 
 export async function requireAccount(householdId, accountId) {

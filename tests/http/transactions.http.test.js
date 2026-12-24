@@ -323,3 +323,70 @@ test('viewer no puede crear y una mutación sin CSRF es rechazada', async () => 
   });
   assert.equal(missingCsrf.status, 403);
 });
+
+test('transferencias HTTP: permisos, CSRF, creación, detalle, aislamiento y anulación', async () => {
+  const destination = await prisma.account.create({
+    data: {
+      householdId: household.id,
+      name: 'Ahorros HTTP',
+      currency: 'USD',
+      accountType: 2,
+      initialBalance: 0,
+    },
+  });
+  const cookie = await loginAndSelect(emails[2], household.id);
+  const formPage = await request('/transfers/new', { cookie });
+  assert.equal(formPage.status, 200);
+  const html = await formPage.text();
+  const key = html.match(/name="idempotencyKey" value="([^"]+)"/)?.[1];
+  assert.ok(key);
+  const csrf = extractCsrfToken(html);
+  const form = {
+    sourceAccountId: String(account.id),
+    destinationAccountId: String(destination.id),
+    amount: '50.25',
+    description: 'Traslado HTTP',
+    transactionDate: '2026-12-23',
+    idempotencyKey: key,
+  };
+  const missingCsrf = await request('/transfers', { method: 'POST', cookie, form });
+  assert.equal(missingCsrf.status, 403);
+  const created = await request('/transfers', {
+    method: 'POST',
+    cookie,
+    form: { ...form, _csrf: csrf },
+  });
+  assert.equal(created.status, 303);
+  const path = created.headers.get('location');
+  assert.match(path, /^\/transfers\/[0-9a-f-]+$/);
+  const detail = await request(path, { cookie });
+  assert.equal(detail.status, 200);
+  assert.match(await detail.text(), /Traslado HTTP/);
+  const history = await request('/transfers', { cookie });
+  assert.match(await history.text(), /Ahorros HTTP/);
+  const viewer = await loginAndSelect(emails[3], household.id);
+  assert.equal((await request(path, { cookie: viewer })).status, 200);
+  assert.equal((await request('/transfers/new', { cookie: viewer })).status, 403);
+  const viewerPage = await request('/transfers', { cookie: viewer });
+  const viewerCsrf = extractCsrfToken(await viewerPage.text());
+  assert.equal(
+    (
+      await request('/transfers', {
+        method: 'POST',
+        cookie: viewer,
+        form: { ...form, _csrf: viewerCsrf },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await request(`${path}/void`, { method: 'POST', cookie: viewer, form: { _csrf: viewerCsrf } }))
+      .status,
+    403,
+  );
+  const outsider = await loginAndSelect(outsiderEmail, outsiderHousehold.id);
+  assert.equal((await request(path, { cookie: outsider })).status, 404);
+  const voided = await request(`${path}/void`, { method: 'POST', cookie, form: { _csrf: csrf } });
+  assert.equal(voided.status, 303);
+  assert.match(await (await request(path, { cookie })).text(), /Anulada/);
+});

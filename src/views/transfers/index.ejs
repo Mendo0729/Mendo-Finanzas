@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+  <%- include('../partials/head') %>
+  <body class="mf-app-body">
+    <div class="mf-workspace-shell">
+      <%- include('../partials/app-sidebar', { activeSection: 'transfers' }) %>
+      <button class="mf-sidebar-backdrop" type="button" data-sidebar-close aria-label="Cerrar menú"></button>
+      <main class="mf-workspace-main">
+        <%- include('../partials/app-header', {
+          headerEyebrow: 'Finanzas',
+          headerTitle: 'Transferencias',
+          primaryAction: householdPermissions.includes('transactions:manage')
+            ? { href: '/transfers/new', label: 'Nueva transferencia' } : null,
+        }) %>
+        <div class="mf-workspace-content">
+          <div class="mf-page-intro">
+            <div>
+              <h2>Transferencias entre tus cuentas</h2>
+              <p>Consulta el dinero que moviste entre cuentas del mismo espacio. No se considera un ingreso ni un gasto.</p>
+            </div>
+            <a class="mf-button mf-button--ghost" href="/transactions">Ver ingresos y gastos</a>
+          </div>
+          <% if (result.transfers.length) { %>
+            <section class="mf-panel" aria-label="Historial de transferencias">
+              <div class="mf-transactions-table-wrap">
+                <table class="mf-transactions-table">
+                  <thead><tr><th>Fecha y descripción</th><th>Origen → destino</th><th>Monto</th><th>Estado</th><th>Detalle</th></tr></thead>
+                  <tbody>
+                    <% result.transfers.forEach((transfer) => { %>
+                      <tr>
+                        <td data-label="Fecha y descripción"><strong><%= transfer.description %></strong><div><%= transfer.date %></div></td>
+                        <td data-label="Origen y destino"><%= transfer.sourceName %> → <%= transfer.destinationName %></td>
+                        <td data-label="Monto"><span data-currency-value="<%= transfer.amount %>" data-currency="<%= transfer.sourceCurrency %>"></span></td>
+                        <td data-label="Estado"><span class="mf-badge <%= transfer.active ? 'mf-badge--success' : 'mf-badge--danger' %>"><%= transfer.statusLabel %></span></td>
+                        <td data-label="Detalle">
+                          <% if (transfer.complete) { %><a href="/transfers/<%= transfer.id %>" class="mf-small-button">Ver</a><% } %>
+                        </td>
+                      </tr>
+                    <% }) %>
+                  </tbody>
+                </table>
+              </div>
+              <nav class="mf-form-actions" aria-label="Paginación de transferencias">
+                <% if (result.page > 1) { %><a class="mf-small-button" href="/transfers?page=<%= result.page - 1 %>">Anterior</a><% } %>
+                <span>Página <%= result.page %> de <%= result.totalPages %> · <%= result.total %> transferencias</span>
+                <% if (result.page < result.totalPages) { %><a class="mf-small-button" href="/transfers?page=<%= result.page + 1 %>">Siguiente</a><% } %>
+              </nav>
+            </section>
+          <% } else { %>
+            <section class="mf-empty-state">
+              <h3 class="h5">Aún no tienes transferencias</h3>
+              <p>Registra una transferencia para llevar el control de los saldos de tus cuentas.</p>
+              <% if (householdPermissions.includes('transactions:manage')) { %><a class="mf-button mf-button--primary" href="/transfers/new">Registrar transferencia</a><% } %>
+            </section>
+          <% } %>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

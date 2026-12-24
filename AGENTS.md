@@ -79,7 +79,7 @@
 - Selección de espacio, contexto de membresía, roles y matriz de permisos están implementados.
 - TOTP, códigos de recuperación, verificación de correo, restablecimiento y cambio de contraseña, rate limiting persistente e invalidación de sesiones están implementados.
 - La creación de espacios está implementada; falta la administración de integrantes.
-- Ingresos, gastos y presupuestos están implementados; faltan transferencias y otros módulos financieros.
+- Ingresos, gastos, presupuestos y transferencias atómicas entre cuentas están implementados; faltan otros módulos financieros.
 - Cada espacio tiene una moneda fija cuando existen cuentas o presupuestos. No reinterpretar registros históricos ni sumar monedas incompatibles.
 - Las fechas civiles financieras se resuelven en America/Panama.
 - No comenzar módulos financieros adicionales sin una tarea específica y un alcance definido.

@@ -21,13 +21,13 @@ La base técnica y funcional disponible incluye:
 - CRUD de cuentas y categorías con auditoría.
 - Dashboard con saldos, ingresos, gastos, movimientos recientes y avance de presupuestos.
 - CRUD de ingresos, gastos y presupuestos, con anulación lógica, filtros y paginación.
+- Transferencias internas atómicas, historial, anulación conjunta y saldos actuales por cuenta.
 - Verificación de correo electrónico y rate limiting persistente en PostgreSQL.
 - Restricciones de integridad financiera, registro idempotente de movimientos y pruebas automatizadas.
 - Plantilla Docker de producción, respaldos lógicos y verificación aislada de restauraciones.
 
 Bloqueadores pendientes para la versión `v1.0.0`:
 
-- Transferencias atómicas entre cuentas.
 - Validación y adopción del despliegue productivo en el servidor (Compose, HTTPS y backups).
 
 La base de datos productiva y el despliegue público no deben crearse hasta superar los controles previos a producción definidos para el proyecto.
@@ -302,3 +302,7 @@ Los workflows mantienen permisos de contenido en modo de solo lectura.
 ## Despliegue y recuperación
 
 Consulta [el procedimiento de producción](docs/production-deployment.md) para construir imágenes, conservar el volumen existente, respaldar y ensayar la recuperación. La adopción del nuevo Compose requiere una ventana y validar la topología real; no reemplaza la configuración local automáticamente.
+
+## Transferencias
+
+Consulta [transferencias entre cuentas](docs/transfers.md) para conocer las reglas, efectos sobre saldos y auditoría.

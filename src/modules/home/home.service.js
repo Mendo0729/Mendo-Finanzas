@@ -128,14 +128,21 @@ export async function getDashboardData(household, now = new Date()) {
       select: { transactionType: true, amount: true, transactionDate: true },
     }),
     prisma.transaction.findMany({
-      where: { ...baseTransactionFilter, transactionDate: { lte: today } },
-      orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
+      where: {
+        ...baseTransactionFilter,
+        transactionDate: { lte: today },
+        transactionType: {
+          in: [TRANSACTION_TYPE.INCOME, TRANSACTION_TYPE.EXPENSE, TRANSACTION_TYPE.TRANSFER_OUT],
+        },
+      },
+      orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       take: 5,
       select: {
         id: true,
         description: true,
         amount: true,
         transactionType: true,
+        transferGroupId: true,
         transactionDate: true,
         category: { select: { name: true, icon: true } },
         account: { select: { name: true, currency: true } },
@@ -148,6 +155,20 @@ export async function getDashboardData(household, now = new Date()) {
     }),
   ]);
 
+  const recentTransferGroups = recentTransactions.map((row) => row.transferGroupId).filter(Boolean);
+  const destinations = recentTransferGroups.length
+    ? await prisma.transaction.findMany({
+        where: {
+          ...baseTransactionFilter,
+          transactionType: TRANSACTION_TYPE.TRANSFER_IN,
+          transferGroupId: { in: recentTransferGroups },
+        },
+        select: { transferGroupId: true, account: { select: { name: true } } },
+      })
+    : [];
+  const destinationNames = new Map(
+    destinations.map((row) => [row.transferGroupId, row.account.name]),
+  );
   const allAccountTransactions = await prisma.transaction.groupBy({
     by: ['accountId', 'transactionType'],
     where: { ...monetaryFilter, transactionDate: { lte: today } },
@@ -283,7 +304,10 @@ export async function getDashboardData(household, now = new Date()) {
     expenseChange: percentageChange(expense, previousExpense),
     monthlySeries: buildMonthlySeries(historyTransactions, historyStart, 12),
     categoryExpenses,
-    recentTransactions,
+    recentTransactions: recentTransactions.map((row) => ({
+      ...row,
+      destinationName: destinationNames.get(row.transferGroupId) ?? null,
+    })),
     budgetProgress,
     budgetAlert: budgetProgress.find((budget) => budget.percentage >= 80) ?? null,
   };

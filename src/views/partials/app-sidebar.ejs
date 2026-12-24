@@ -36,6 +36,10 @@
       >
         <span aria-hidden="true">↕</span> Movimientos
       </a>
+      <a class="mf-nav-link <%= activeSection === 'transfers' ? 'is-active' : '' %>" href="/transfers"
+        <%- activeSection === 'transfers' ? 'aria-current="page"' : '' %>>
+        <span aria-hidden="true">⇄</span> Transferencias
+      </a>
     <% } %>
 
     <% if (householdPermissions.includes('budgets:view')) { %>

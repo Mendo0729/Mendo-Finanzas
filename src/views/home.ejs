@@ -203,12 +203,12 @@
                         <% dashboard.recentTransactions.forEach((transaction) => { %>
                           <tr>
                             <td data-label="Descripción">
-                              <strong><%= transaction.description %></strong>
+                              <% if (transaction.transferGroupId) { %><a href="/transfers/<%= transaction.transferGroupId %>"><strong><%= transaction.description %></strong></a><% } else { %><strong><%= transaction.description %></strong><% } %>
                             </td>
                             <td data-label="Categoría">
-                              <%= transaction.category?.name ?? 'Sin categoría' %>
+                              <%= transaction.transferGroupId ? 'Transferencia' : transaction.category?.name ?? 'Sin categoría' %>
                             </td>
-                            <td data-label="Cuenta"><%= transaction.account.name %></td>
+                            <td data-label="Cuenta"><%= transaction.account.name %><% if (transaction.destinationName) { %> → <%= transaction.destinationName %><% } %></td>
                             <td data-label="Fecha">
                               <%= new Intl.DateTimeFormat('es-PA', {
                                 day: '2-digit',
@@ -218,9 +218,9 @@
                             </td>
                             <td
                               data-label="Monto"
-                              class="<%= transaction.transactionType === 1 || transaction.transactionType === 4 ? 'is-income' : 'is-expense' %>"
+                              class="<%= transaction.transferGroupId ? '' : transaction.transactionType === 1 ? 'is-income' : 'is-expense' %>"
                             >
-                              <%= transaction.transactionType === 1 || transaction.transactionType === 4 ? '+' : '-' %><span
+                              <%= transaction.transferGroupId ? '⇄ ' : transaction.transactionType === 1 ? '+' : '-' %><span
                                 data-currency-value="<%= transaction.amount %>"
                                 data-currency="<%= transaction.account.currency %>"
                               ></span>
