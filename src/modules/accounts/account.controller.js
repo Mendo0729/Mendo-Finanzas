@@ -2,11 +2,11 @@ import { buildAuditActor } from '../../core/audit/audit.constants.js';
 import { ACCOUNT_TYPE_OPTIONS } from './account.constants.js';
 import * as accountService from './account.service.js';
 
-function formValues(account = null) {
+function formValues(account = null, currency = 'USD') {
   return {
     name: account?.name ?? '',
     accountType: account?.accountType ?? ACCOUNT_TYPE_OPTIONS[0].value,
-    currency: account?.currency ?? 'USD',
+    currency: account?.currency ?? currency,
     initialBalance: account?.initialBalance ?? '0.00',
     creditLimit: account?.creditLimit ?? '',
     closingDay: account?.closingDay ?? '',
@@ -21,11 +21,11 @@ export async function listAccounts(request, response) {
   });
 }
 
-export function showCreateAccount(_request, response) {
+export function showCreateAccount(request, response) {
   response.render('accounts/form', {
     pageTitle: 'Nueva cuenta',
     account: null,
-    values: formValues(),
+    values: formValues(null, request.context.household.currency),
     accountTypes: ACCOUNT_TYPE_OPTIONS,
     action: '/accounts',
   });

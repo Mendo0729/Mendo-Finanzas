@@ -28,6 +28,9 @@
               Accede a tu espacio financiero y continúa donde lo dejaste.
             </p>
 
+            <% if (typeof passwordChanged !== "undefined" && passwordChanged) { %>
+              <p role="status">Contraseña actualizada. Inicia sesión nuevamente.</p>
+            <% } %>
             <% if (formError) { %>
               <div class="mf-auth-alert" role="alert"><%= formError %></div>
             <% } %>
@@ -71,6 +74,9 @@
               <button class="mf-auth-submit" type="submit">Iniciar sesión</button>
             </form>
 
+            <p class="mf-auth-switch">
+              <a href="/auth/forgot-password">¿Olvidaste tu contraseña?</a>
+            </p>
             <p class="mf-auth-switch">
               ¿No tienes una cuenta? <a href="/auth/register">Crear cuenta</a>
             </p>

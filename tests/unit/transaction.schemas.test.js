@@ -128,3 +128,46 @@ test('rechaza páginas y órdenes inválidos', () => {
     (error) => error.issues?.[0]?.path?.[0] === 'sort',
   );
 });
+
+test('valida transferencias sin confiar en espacio, categoría ni tipo enviados', async () => {
+  const { createTransferSchema, transferIdSchema, transferQuerySchema } =
+    await import('../../src/modules/transactions/transaction.schemas.js');
+  const key = '00000000-0000-4000-8000-000000000001';
+  const input = {
+    sourceAccountId: '10',
+    destinationAccountId: '20',
+    amount: '125.50',
+    transactionDate: '2026-12-23',
+    description: 'Ahorros',
+    notes: '',
+    idempotencyKey: key,
+    householdId: '999',
+    transactionType: '1',
+    categoryId: '1',
+  };
+  const parsed = createTransferSchema.parse(input);
+  assert.deepEqual(parsed, {
+    sourceAccountId: 10n,
+    destinationAccountId: 20n,
+    amount: '125.50',
+    transactionDate: new Date('2026-12-23T00:00:00Z'),
+    description: 'Ahorros',
+    notes: null,
+    idempotencyKey: key,
+  });
+  for (const override of [
+    { destinationAccountId: '10' },
+    { amount: '0' },
+    { amount: '-1' },
+    { amount: '1.001' },
+    { idempotencyKey: '' },
+    { transactionDate: '2026-02-30' },
+    { sourceAccountId: 'not-an-id' },
+  ]) {
+    assert.throws(() => createTransferSchema.parse({ ...input, ...override }));
+  }
+  assert.equal(transferIdSchema.parse({ transferGroupId: key }).transferGroupId, key);
+  assert.throws(() => transferIdSchema.parse({ transferGroupId: 'bad' }));
+  assert.deepEqual(transferQuerySchema.parse({ page: '2' }), { page: 2 });
+  assert.throws(() => transferQuerySchema.parse({ page: '0' }));
+});

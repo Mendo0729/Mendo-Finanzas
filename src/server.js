@@ -2,6 +2,16 @@ import { app } from './app.js';
 import { prisma } from './config/database.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { pruneExpiredSessions } from './config/session.js';
+
+function cleanSessions() {
+  return pruneExpiredSessions().catch(() =>
+    logger.warn('No se pudieron limpiar las sesiones vencidas.'),
+  );
+}
+const sessionCleanup = setInterval(cleanSessions, 60 * 60 * 1000);
+sessionCleanup.unref();
+void cleanSessions();
 
 const server = app.listen(env.port, () => {
   logger.info('SharedWallet inició correctamente.', {
@@ -18,6 +28,7 @@ async function shutdown(signal, exitCode = 0) {
   }
 
   shuttingDown = true;
+  clearInterval(sessionCleanup);
   logger.info('Cierre ordenado iniciado.', { signal });
 
   const forceExitTimer = setTimeout(() => {

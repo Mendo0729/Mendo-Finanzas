@@ -7,6 +7,13 @@ import { PostgresRateLimitStore } from '../../core/security/postgres-rate-limit-
 import { asyncHandler } from '../../core/utils/async-handler.js';
 import {
   login,
+  showForgotPassword,
+  validatePasswordForm,
+  requestPasswordReset,
+  showResetPassword,
+  resetPassword,
+  showChangePassword,
+  changePassword,
   logout,
   register,
   resendVerification,
@@ -21,6 +28,8 @@ import {
 import { requireAuthentication, requireGuest } from './auth.middleware.js';
 import {
   loginSchema,
+  resetPasswordSchema,
+  changePasswordSchema,
   mfaTokenSchema,
   normalizeEmail,
   recoveryCodeSchema,
@@ -149,4 +158,58 @@ authRouter.post(
   exposeCsrfToken,
   verifyCsrfToken,
   asyncHandler(logout),
+);
+
+const passwordResetIpLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  store: new PostgresRateLimitStore({ scope: 'auth.password-reset.ip' }),
+});
+const passwordResetEmailLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  keyGenerator: (request) => normalizeEmail(request.body?.email),
+  store: new PostgresRateLimitStore({ scope: 'auth.password-reset.email' }),
+});
+const passwordChangeLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  keyGenerator: (request) => String(request.context.user.id),
+  store: new PostgresRateLimitStore({ scope: 'auth.password-change' }),
+});
+const passwordSubmitLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  store: new PostgresRateLimitStore({ scope: 'auth.password-reset.submit' }),
+});
+authRouter.get('/forgot-password', requireGuest, exposeCsrfToken, showForgotPassword);
+authRouter.post(
+  '/forgot-password',
+  requireGuest,
+  exposeCsrfToken,
+  verifyCsrfToken,
+  passwordResetIpLimiter,
+  passwordResetEmailLimiter,
+  validatePasswordForm(resendVerificationSchema, 'request'),
+  asyncHandler(requestPasswordReset),
+);
+authRouter.get('/reset-password', requireGuest, exposeCsrfToken, showResetPassword);
+authRouter.post(
+  '/reset-password',
+  requireGuest,
+  exposeCsrfToken,
+  verifyCsrfToken,
+  passwordSubmitLimiter,
+  validatePasswordForm(resetPasswordSchema, 'reset'),
+  asyncHandler(resetPassword),
+);
+authRouter.get('/change-password', requireAuthentication, exposeCsrfToken, showChangePassword);
+authRouter.post(
+  '/change-password',
+  requireAuthentication,
+  exposeCsrfToken,
+  verifyCsrfToken,
+  passwordChangeLimiter,
+  validatePasswordForm(changePasswordSchema, 'change'),
+  asyncHandler(changePassword),
 );

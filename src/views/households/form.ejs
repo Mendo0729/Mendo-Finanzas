@@ -51,19 +51,22 @@
 
                   <div class="mf-form-field">
                     <label for="currency">Moneda principal</label>
-                    <select class="mf-select" id="currency" name="currency" required>
-                      <% currencies.forEach((currency) => { %>
-                        <option
-                          value="<%= currency.value %>"
-                          <%= values.currency === currency.value ? 'selected' : '' %>
-                        >
-                          <%= currency.label %>
-                        </option>
-                      <% }) %>
-                    </select>
-                    <p class="mf-field-help">
-                      Cambiar la moneda no convierte automáticamente importes existentes.
-                    </p>
+                    <% if (household && (household._count.accounts || household._count.budgets)) { %>
+                      <input class="mf-input" id="currency" name="currency" value="<%= values.currency %>" readonly />
+                      <p class="mf-field-help">No puedes cambiar la moneda si existen cuentas o presupuestos.</p>
+                    <% } else { %>
+                      <select class="mf-select" id="currency" name="currency" required>
+                        <% currencies.forEach((currency) => { %>
+                          <option
+                            value="<%= currency.value %>"
+                            <%= values.currency === currency.value ? 'selected' : '' %>
+                          >
+                            <%= currency.label %>
+                          </option>
+                        <% }) %>
+                      </select>
+                      <p class="mf-field-help">Todas las cuentas y presupuestos usarán esta moneda.</p>
+                    <% } %>
                   </div>
                 </div>
 

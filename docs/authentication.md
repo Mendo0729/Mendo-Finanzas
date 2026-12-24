@@ -42,8 +42,21 @@ Cada formulario de autenticación y selección de espacio recibe un token aleato
 - Login: cinco intentos por combinación de IP y correo cada 15 minutos.
 - Registro: tres intentos por IP cada hora.
 
-El almacenamiento actual es en memoria y corresponde al despliegue de una sola instancia. Antes de escalar horizontalmente debe sustituirse por un almacenamiento compartido.
+Los límites se almacenan en PostgreSQL y son compartidos entre instancias.
 
 ## Datos de desarrollo
 
 El usuario `demo@mendofinanzas.local` creado por el seed conserva datos financieros de demostración, pero su contraseña histórica no es un hash válido. Para probar autenticación se debe registrar un usuario nuevo desde `/auth/register`.
+
+## Refuerzo de seguridad
+
+- El inicio de configuración MFA requiere POST con CSRF, contraseña actual y un límite de intentos. La configuración pendiente caduca a los 10 minutos. Recargar GET no genera un secreto nuevo.
+- El contador TOTP consumido se conserva en PostgreSQL. Una actualización condicional impide consumirlo dos veces, incluso con solicitudes concurrentes. Tras activar MFA, espera al siguiente código antes de usarlo para iniciar sesión.
+- El proceso limpia sesiones vencidas al iniciar y cada hora, sin eliminar las que aún están vigentes.
+- El cambio de contraseña exige la contraseña actual. El restablecimiento usa enlaces aleatorios de un solo uso, almacenados como hash SHA-256, con vigencia de 30 minutos y envío mediante Resend. No cambia la configuración MFA.
+- Ambos incrementan `sessionVersion`, invalidando sesiones existentes y desafíos MFA pendientes. Los usuarios deben volver a iniciar sesión.
+- Los endpoints de recuperación están limitados por IP y correo; la respuesta visible es genérica. La entrega de correo es síncrona, por lo que aún pueden existir diferencias de latencia observables.
+- En producción, configura el proxy para no registrar parámetros de consulta de las rutas de recuperación/verificación. La aplicación no registra el token de restablecimiento y la página usa `Referrer-Policy: no-referrer` y `Cache-Control: no-store`.
+- El formulario de alta de movimientos genera un UUID por operación. Una restricción única por espacio, creador y UUID evita registrar dos veces el mismo envío. Movimientos iguales con UUID diferentes son legítimos.
+
+La migración aditiva agrega columnas e índice; no cambia importes ni elimina registros históricos. El proveedor real de correo y el proxy se deben validar en el entorno de prueba antes de desplegar.

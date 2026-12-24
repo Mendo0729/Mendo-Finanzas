@@ -130,13 +130,24 @@ export async function updateHousehold(userId, rawHouseholdId, data, actor) {
   }
 
   try {
-    const household = await householdRepository.updateHousehold(userId, householdId, data, actor);
-    if (!household) {
+    const result = await householdRepository.updateHousehold(userId, householdId, data, actor);
+    if (result.error === 'HOUSEHOLD_UPDATE_DENIED') {
+      throw new AuthorizationError('Tu rol no permite editar el espacio.', { code: result.error });
+    }
+    if (result.error === 'HOUSEHOLD_CURRENCY_LOCKED') {
+      throw new ConflictError(
+        'No se puede cambiar la moneda de un espacio que ya tiene cuentas o presupuestos.',
+        {
+          code: result.error,
+        },
+      );
+    }
+    if (result.error === 'HOUSEHOLD_NOT_FOUND') {
       throw new NotFoundError('El espacio financiero solicitado no existe.', {
         code: 'HOUSEHOLD_NOT_FOUND',
       });
     }
-    return mapHousehold(household);
+    return mapHousehold(result.household);
   } catch (error) {
     if (error instanceof NotFoundError) {
       throw error;

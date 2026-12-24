@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+  <%- include('../partials/head') %>
+  <body class="mf-app-body">
+    <div class="mf-workspace-shell">
+      <%- include('../partials/app-sidebar', { activeSection: 'transfers' }) %>
+      <button class="mf-sidebar-backdrop" type="button" data-sidebar-close aria-label="Cerrar menú"></button>
+      <main class="mf-workspace-main">
+        <%- include('../partials/app-header', { headerEyebrow: 'Finanzas', headerTitle: pageTitle, primaryAction: null }) %>
+        <div class="mf-workspace-content">
+          <section class="mf-panel">
+            <div class="mf-page-intro"><div><h2>Nueva transferencia</h2><p>Registra un traslado realizado entre tus cuentas. SharedWallet no envía dinero ni se conecta con el banco.</p></div></div>
+            <% if (accounts.length < 2) { %>
+              <div class="mf-empty-state"><p>Necesitas al menos dos cuentas activas en <%= currentHousehold.currency %> para registrar una transferencia.</p>
+                <a class="mf-button mf-button--ghost" href="/accounts">Ver cuentas</a>
+              </div>
+            <% } else { %>
+              <form method="post" action="/transfers">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <input type="hidden" name="idempotencyKey" value="<%= idempotencyKey %>" />
+                <div class="mf-form-grid">
+                  <div class="mf-form-field mf-form-field--6">
+                    <label for="sourceAccountId">Cuenta de origen (sale dinero)</label>
+                    <select class="mf-select" name="sourceAccountId" id="sourceAccountId" required>
+                      <option value="">Selecciona una cuenta</option>
+                      <% accounts.forEach((account) => { %><option value="<%= account.id %>"><%= account.name %> · <%= account.currency %></option><% }) %>
+                    </select>
+                  </div>
+                  <div class="mf-form-field mf-form-field--6">
+                    <label for="destinationAccountId">Cuenta de destino (entra dinero)</label>
+                    <select class="mf-select" name="destinationAccountId" id="destinationAccountId" required>
+                      <option value="">Selecciona una cuenta diferente</option>
+                      <% accounts.forEach((account) => { %><option value="<%= account.id %>"><%= account.name %> · <%= account.currency %></option><% }) %>
+                    </select>
+                  </div>
+                  <div class="mf-form-field mf-form-field--6">
+                    <label for="amount">Monto (<%= currentHousehold.currency %>)</label>
+                    <input class="mf-input" id="amount" name="amount" inputmode="decimal" type="text" maxlength="15" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" placeholder="0.00" required />
+                  </div>
+                  <div class="mf-form-field mf-form-field--6">
+                    <label for="transactionDate">Fecha</label>
+                    <input class="mf-input" id="transactionDate" name="transactionDate" type="date" value="<%= date %>" required />
+                  </div>
+                  <div class="mf-form-field mf-form-field--12">
+                    <label for="description">Descripción</label>
+                    <input class="mf-input" id="description" name="description" maxlength="160" placeholder="Ej. Traslado a ahorros" required />
+                  </div>
+                  <div class="mf-form-field mf-form-field--12">
+                    <label for="notes">Notas (opcional)</label>
+                    <textarea class="mf-input" id="notes" name="notes" rows="3" maxlength="1000"></textarea>
+                  </div>
+                </div>
+                <p>El saldo de origen disminuye y el de destino aumenta por el mismo monto. Para corregir una transferencia, anúlala y registra una nueva.</p>
+                <div class="mf-form-actions">
+                  <button class="mf-button mf-button--primary" type="submit">Registrar transferencia</button>
+                  <a class="mf-button mf-button--ghost" href="/transfers">Cancelar</a>
+                </div>
+              </form>
+            <% } %>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

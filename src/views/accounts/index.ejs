@@ -48,6 +48,8 @@
                   <dl class="mf-account-card__meta">
                     <dt>Moneda</dt>
                     <dd><%= account.currency %></dd>
+                    <dt>Saldo actual</dt>
+                    <dd data-currency-value="<%= account.currentBalance %>" data-currency="<%= account.currency %>"></dd>
                     <dt>Saldo inicial</dt>
                     <dd
                       data-currency-value="<%= account.initialBalance %>"

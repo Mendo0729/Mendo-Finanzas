@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!src/
+!src/**
+!prisma/
+!prisma/**
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.dump
+**/*.sql.gz
+**/node_modules

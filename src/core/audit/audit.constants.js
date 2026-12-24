@@ -12,6 +12,8 @@ export const AUDIT_ENTITY_TYPES = Object.freeze({
   HOUSEHOLD: 3,
   TRANSACTION: 4,
   BUDGET: 5,
+  HOUSEHOLD_MEMBER: 6,
+  HOUSEHOLD_INVITATION: 7,
 });
 
 export function buildAuditActor(request, householdId = request.context?.household?.id ?? null) {

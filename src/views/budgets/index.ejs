@@ -43,6 +43,16 @@
             </div>
           </div>
 
+          <% if (otherCurrencies.length) { %>
+            <section class="mf-budget-alert" role="status">
+              <span class="mf-budget-alert__icon" aria-hidden="true">!</span>
+              <div>
+                <strong>Presupuesto en <%= currentHousehold.currency %></strong>
+                <p>No se incluyen movimientos de cuentas en <%= otherCurrencies.join(', ') %> sin conversión de moneda.</p>
+              </div>
+            </section>
+          <% } %>
+
           <section class="mf-metrics-grid" aria-label="Resumen de presupuestos">
             <article class="mf-metric-card">
               <div class="mf-metric-card__header">
@@ -64,7 +74,7 @@
                 data-currency-value="<%= summary.totalSpent %>"
                 data-currency="<%= currentHousehold.currency %>"
               ></strong>
-              <p>Solo movimientos confirmados del mes</p>
+              <p>Movimientos confirmados del mes hasta hoy</p>
             </article>
             <article class="mf-metric-card">
               <div class="mf-metric-card__header">

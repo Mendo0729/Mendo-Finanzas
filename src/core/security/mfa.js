@@ -77,18 +77,24 @@ export function generateTotp(secret, timestamp = Date.now()) {
   return String(binary % 10 ** TOTP_DIGITS).padStart(TOTP_DIGITS, '0');
 }
 
-export function verifyTotp(secret, token, timestamp = Date.now(), window = 1) {
+export function matchTotpCounter(secret, token, timestamp = Date.now(), window = 1) {
   const normalized = String(token ?? '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(normalized)) return false;
+  if (!/^\d{6}$/.test(normalized)) return null;
 
   const supplied = Buffer.from(normalized);
-  for (let offset = -window; offset <= window; offset += 1) {
+  for (let offset = window; offset >= -window; offset -= 1) {
     const expected = Buffer.from(
       generateTotp(secret, timestamp + offset * TOTP_PERIOD_SECONDS * 1000),
     );
-    if (timingSafeEqual(supplied, expected)) return true;
+    if (timingSafeEqual(supplied, expected)) {
+      return BigInt(Math.floor(timestamp / 1000 / TOTP_PERIOD_SECONDS) + offset);
+    }
   }
-  return false;
+  return null;
+}
+
+export function verifyTotp(secret, token, timestamp = Date.now(), window = 1) {
+  return matchTotpCounter(secret, token, timestamp, window) !== null;
 }
 
 export function encryptTotpSecret(secret) {

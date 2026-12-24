@@ -11,6 +11,7 @@ model User {
   id              BigInt    @id @default(autoincrement())
   name            String    @db.VarChar(100)
   email           String    @unique @db.VarChar(254)
+  sessionVersion  Int       @default(0) @map("session_version")
   passwordHash    String    @map("password_hash") @db.VarChar(255)
   status          Int       @default(1) @db.SmallInt
   emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
@@ -18,13 +19,14 @@ model User {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  mfa                 UserMfa?
-  recoveryCodes       RecoveryCode[]
-  createdHouseholds   Household[]       @relation("HouseholdCreator")
-  memberships         HouseholdMember[]
-  createdTransactions Transaction[]     @relation("TransactionCreator")
-  authTokens          AuthToken[]
-  auditLogs           AuditLog[]
+  mfa                  UserMfa?
+  recoveryCodes        RecoveryCode[]
+  createdHouseholds    Household[]           @relation("HouseholdCreator")
+  memberships          HouseholdMember[]
+  householdInvitations HouseholdInvitation[] @relation("InvitationIssuer")
+  createdTransactions  Transaction[]         @relation("TransactionCreator")
+  authTokens           AuthToken[]
+  auditLogs            AuditLog[]
 
   @@map("users")
 }
@@ -34,6 +36,7 @@ model UserMfa {
   enabled             Boolean   @default(false)
   totpSecretEncrypted Bytes?    @map("totp_secret_encrypted")
   enabledAt           DateTime? @map("enabled_at") @db.Timestamptz(6)
+  lastTotpCounter     BigInt?   @map("last_totp_counter")
   lastVerifiedAt      DateTime? @map("last_verified_at") @db.Timestamptz(6)
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -64,8 +67,9 @@ model Household {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  creator      User              @relation("HouseholdCreator", fields: [createdBy], references: [id])
+  creator      User                  @relation("HouseholdCreator", fields: [createdBy], references: [id])
   members      HouseholdMember[]
+  invitations  HouseholdInvitation[]
   accounts     Account[]
   categories   Category[]
   transactions Transaction[]
@@ -90,6 +94,26 @@ model HouseholdMember {
   @@map("household_members")
 }
 
+model HouseholdInvitation {
+  id          BigInt    @id @default(autoincrement())
+  householdId BigInt    @map("household_id")
+  invitedBy   BigInt    @map("invited_by")
+  email       String    @db.VarChar(254)
+  role        Int       @db.SmallInt
+  status      Int       @default(1) @db.SmallInt
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  issuer    User      @relation("InvitationIssuer", fields: [invitedBy], references: [id], onDelete: Restrict)
+
+  @@index([email, status, expiresAt])
+  @@index([householdId, status, expiresAt])
+  @@index([invitedBy])
+  @@map("household_invitations")
+}
+
 model Account {
   id             BigInt   @id @default(autoincrement())
   householdId    BigInt   @map("household_id")
@@ -104,7 +128,7 @@ model Account {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  household   Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  household    Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
   transactions Transaction[]
 
   @@unique([householdId, name])
@@ -121,7 +145,7 @@ model Category {
   active       Boolean  @default(true)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  household   Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  household    Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
   transactions Transaction[]
   budgets      Budget[]
 
@@ -141,6 +165,7 @@ model Transaction {
   notes           String?   @db.VarChar(1000)
   transactionDate DateTime  @map("transaction_date") @db.Date
   status          Int       @default(1) @db.SmallInt
+  idempotencyKey  String?   @map("idempotency_key") @db.Uuid
   transferGroupId String?   @map("transfer_group_id") @db.Uuid
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -151,6 +176,7 @@ model Transaction {
   category  Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   creator   User      @relation("TransactionCreator", fields: [createdBy], references: [id])
 
+  @@unique([householdId, createdBy, idempotencyKey])
   @@index([householdId, transactionDate])
   @@index([accountId, transactionDate])
   @@index([categoryId, transactionDate])

@@ -1,4 +1,5 @@
-import { AuthenticationError } from '../../core/errors/app-error.js';
+import { AuthenticationError, ConflictError } from '../../core/errors/app-error.js';
+import { saveSession } from '../../core/utils/session.js';
 import * as securityService from './security.service.js';
 
 function securityMessage(request) {
@@ -20,12 +21,46 @@ export async function showSecurity(request, response) {
   });
 }
 
-export async function showMfaSetup(request, response) {
-  const setup = await securityService.beginMfaSetup(
-    request.context.user.id,
-    request.context.user.email,
-  );
+export async function startMfaSetup(request, response) {
+  try {
+    await securityService.beginMfaSetup(
+      request.context.user.id,
+      request.context.user.email,
+      request.validated.body.password,
+    );
+    request.session.mfaSetupStartedAt = Date.now();
+    await saveSession(request);
+    response.redirect(303, '/security/mfa/setup');
+  } catch (error) {
+    if (!(error instanceof AuthenticationError || error instanceof ConflictError)) throw error;
+    response.status(error.statusCode).render('security/index', {
+      pageTitle: 'Seguridad',
+      mfa: await securityService.getMfaStatus(request.context.user.id),
+      successMessage: null,
+      formError: error.message,
+    });
+  }
+}
 
+function hasPendingSetup(request) {
+  return (
+    Number.isFinite(request.session?.mfaSetupStartedAt) &&
+    Date.now() - request.session.mfaSetupStartedAt < 600000
+  );
+}
+
+export async function showMfaSetup(request, response) {
+  if (!hasPendingSetup(request)) return response.redirect(303, '/security');
+  let setup;
+  try {
+    setup = await securityService.getPendingMfaSetup(
+      request.context.user.id,
+      request.context.user.email,
+    );
+  } catch (error) {
+    if (error.code !== 'MFA_SETUP_NOT_PENDING') throw error;
+    return response.redirect(303, '/security');
+  }
   response.render('security/mfa-setup', {
     pageTitle: 'Configurar autenticación en dos pasos',
     setup,
@@ -34,12 +69,15 @@ export async function showMfaSetup(request, response) {
 }
 
 export async function confirmMfaSetup(request, response, next) {
+  if (!hasPendingSetup(request)) return response.redirect(303, '/security');
   try {
     const recoveryCodes = await securityService.confirmMfaSetup(
       request.context.user.id,
       request.validated.body.token,
     );
 
+    delete request.session.mfaSetupStartedAt;
+    await saveSession(request);
     response.render('security/recovery-codes', {
       pageTitle: 'Códigos de recuperación',
       recoveryCodes,

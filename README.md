@@ -11,7 +11,8 @@ La base técnica y funcional disponible incluye:
 - Arquitectura backend modular.
 - Registro, login y logout.
 - MFA mediante TOTP y códigos de recuperación.
-- Contraseñas protegidas con Argon2id.
+- Contraseñas protegidas con Argon2id, cambio y restablecimiento por correo.
+- TOTP protegido contra reutilización, invalidación de sesiones por cambio de contraseña y limpieza horaria de sesiones vencidas.
 - Sesiones persistidas en PostgreSQL.
 - Protección CSRF, Helmet, CSP y rate limiting para autenticación.
 - Creación, selección y contexto de espacios financieros.
@@ -19,17 +20,15 @@ La base técnica y funcional disponible incluye:
 - Matriz central de permisos y aislamiento por `householdId`.
 - CRUD de cuentas y categorías con auditoría.
 - Dashboard con saldos, ingresos, gastos, movimientos recientes y avance de presupuestos.
-- Restricciones de integridad financiera y pruebas automatizadas.
+- CRUD de ingresos, gastos y presupuestos, con anulación lógica, filtros y paginación.
+- Transferencias internas atómicas, historial, anulación conjunta y saldos actuales por cuenta.
+- Verificación de correo electrónico y rate limiting persistente en PostgreSQL.
+- Restricciones de integridad financiera, registro idempotente de movimientos y pruebas automatizadas.
+- Plantilla Docker de producción, respaldos lógicos y verificación aislada de restauraciones.
 
 Bloqueadores pendientes para la versión `v1.0.0`:
 
-- CRUD completo de transacciones.
-- Transferencias atómicas entre cuentas.
-- CRUD e integración completa de presupuestos.
-- Recuperación de contraseña por correo.
-- Verificación de correo electrónico.
-- Rate limiting persistente.
-- Preparación del despliegue, HTTPS, backups y monitoreo.
+- Validación y adopción del despliegue productivo en el servidor (Compose, HTTPS y backups).
 
 La base de datos productiva y el despliegue público no deben crearse hasta superar los controles previos a producción definidos para el proyecto.
 
@@ -193,6 +192,14 @@ Los módulos financieros deben usar:
 
 Consulta [docs/household-authorization.md](docs/household-authorization.md) para ver la matriz completa y las reglas de aislamiento.
 
+## Moneda, saldos y fechas financieras
+
+- Cada espacio financiero utiliza una sola moneda. Las cuentas nuevas heredan esa moneda.
+- La moneda de una cuenta existente es fija. La moneda del espacio solo puede modificarse antes de crear cuentas o presupuestos.
+- Los registros históricos en otra moneda se conservan; se excluyen de los totales de la moneda principal, se identifican en el panel y no se permiten nuevos movimientos en esas cuentas. No se realiza una conversión automática.
+- El balance consolidado incluye las cuentas desactivadas y los movimientos confirmados hasta el día civil de Panamá, sin sumar movimientos futuros o anulados.
+- Los presupuestos muestran los gastos efectivos del mes seleccionado hasta el día actual. El cambio de día y mes utiliza `America/Panama`.
+
 ## Validación
 
 Ejecuta todas las comprobaciones:
@@ -291,3 +298,13 @@ GitHub Actions ejecuta:
 9. Smoke tests de `/`, `/health` y `/auth/login`.
 
 Los workflows mantienen permisos de contenido en modo de solo lectura.
+
+## Despliegue y recuperación
+
+Consulta [el procedimiento de producción](docs/production-deployment.md) para construir imágenes, conservar el volumen existente, respaldar y ensayar la recuperación. La adopción del nuevo Compose requiere una ventana y validar la topología real; no reemplaza la configuración local automáticamente.
+
+## Transferencias
+
+Consulta [transferencias entre cuentas](docs/transfers.md) para conocer las reglas, efectos sobre saldos y auditoría.
+
+Consulta [administración de integrantes e invitaciones](docs/members.md) para compartir espacios de manera segura.

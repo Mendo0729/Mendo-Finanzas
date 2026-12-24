@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { prisma } from '../../config/database.js';
+import { dateMonthStart, financialToday } from '../../core/utils/financial-date.js';
 
 const TRANSACTION_TYPE = Object.freeze({
   INCOME: 1,
@@ -11,24 +12,12 @@ const TRANSACTION_TYPE = Object.freeze({
 
 const TRANSACTION_STATUS_CONFIRMED = 1;
 
-function monthStart(date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-}
-
 function addMonths(date, amount) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + amount, 1));
 }
 
 function decimal(value = 0) {
   return new Prisma.Decimal(value ?? 0);
-}
-
-function escapeDataAttributeText(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll("'", '&#39;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
 }
 
 function percentageChange(current, previous) {
@@ -84,10 +73,9 @@ function buildMonthlySeries(transactions, startDate, monthCount = 12, locale = '
   });
 }
 
-export async function getDashboardData(household) {
-  const now = new Date();
-  const currentMonthStart = monthStart(now);
-  const nextMonthStart = addMonths(currentMonthStart, 1);
+export async function getDashboardData(household, now = new Date()) {
+  const today = financialToday(now);
+  const currentMonthStart = dateMonthStart(today);
   const previousMonthStart = addMonths(currentMonthStart, -1);
   const historyStart = addMonths(currentMonthStart, -11);
 
@@ -96,6 +84,10 @@ export async function getDashboardData(household) {
     status: TRANSACTION_STATUS_CONFIRMED,
     deletedAt: null,
   };
+  // Monetary aggregates are expressed in the space's base currency. Never add
+  // amounts from accounts in another currency without an exchange-rate model.
+  const monetaryFilter = { ...baseTransactionFilter, account: { currency: household.currency } };
+  const currentPeriod = { gte: currentMonthStart, lte: today };
 
   const [
     accounts,
@@ -106,14 +98,14 @@ export async function getDashboardData(household) {
     budgets,
   ] = await Promise.all([
     prisma.account.findMany({
-      where: { householdId: household.id, active: true },
-      select: { id: true, initialBalance: true },
+      where: { householdId: household.id },
+      select: { id: true, initialBalance: true, currency: true },
     }),
     prisma.transaction.groupBy({
       by: ['transactionType'],
       where: {
-        ...baseTransactionFilter,
-        transactionDate: { gte: currentMonthStart, lt: nextMonthStart },
+        ...monetaryFilter,
+        transactionDate: currentPeriod,
         transactionType: { in: [TRANSACTION_TYPE.INCOME, TRANSACTION_TYPE.EXPENSE] },
       },
       _sum: { amount: true },
@@ -121,7 +113,7 @@ export async function getDashboardData(household) {
     prisma.transaction.groupBy({
       by: ['transactionType'],
       where: {
-        ...baseTransactionFilter,
+        ...monetaryFilter,
         transactionDate: { gte: previousMonthStart, lt: currentMonthStart },
         transactionType: { in: [TRANSACTION_TYPE.INCOME, TRANSACTION_TYPE.EXPENSE] },
       },
@@ -129,24 +121,31 @@ export async function getDashboardData(household) {
     }),
     prisma.transaction.findMany({
       where: {
-        ...baseTransactionFilter,
-        transactionDate: { gte: historyStart, lt: nextMonthStart },
+        ...monetaryFilter,
+        transactionDate: { gte: historyStart, lte: today },
         transactionType: { in: [TRANSACTION_TYPE.INCOME, TRANSACTION_TYPE.EXPENSE] },
       },
       select: { transactionType: true, amount: true, transactionDate: true },
     }),
     prisma.transaction.findMany({
-      where: baseTransactionFilter,
-      orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }],
+      where: {
+        ...baseTransactionFilter,
+        transactionDate: { lte: today },
+        transactionType: {
+          in: [TRANSACTION_TYPE.INCOME, TRANSACTION_TYPE.EXPENSE, TRANSACTION_TYPE.TRANSFER_OUT],
+        },
+      },
+      orderBy: [{ transactionDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       take: 5,
       select: {
         id: true,
         description: true,
         amount: true,
         transactionType: true,
+        transferGroupId: true,
         transactionDate: true,
         category: { select: { name: true, icon: true } },
-        account: { select: { name: true } },
+        account: { select: { name: true, currency: true } },
       },
     }),
     prisma.budget.findMany({
@@ -156,9 +155,23 @@ export async function getDashboardData(household) {
     }),
   ]);
 
+  const recentTransferGroups = recentTransactions.map((row) => row.transferGroupId).filter(Boolean);
+  const destinations = recentTransferGroups.length
+    ? await prisma.transaction.findMany({
+        where: {
+          ...baseTransactionFilter,
+          transactionType: TRANSACTION_TYPE.TRANSFER_IN,
+          transferGroupId: { in: recentTransferGroups },
+        },
+        select: { transferGroupId: true, account: { select: { name: true } } },
+      })
+    : [];
+  const destinationNames = new Map(
+    destinations.map((row) => [row.transferGroupId, row.account.name]),
+  );
   const allAccountTransactions = await prisma.transaction.groupBy({
     by: ['accountId', 'transactionType'],
-    where: baseTransactionFilter,
+    where: { ...monetaryFilter, transactionDate: { lte: today } },
     _sum: { amount: true },
   });
 
@@ -175,7 +188,18 @@ export async function getDashboardData(household) {
     );
   }
 
-  const balance = accounts.reduce(
+  const baseCurrencyAccounts = accounts.filter(
+    (account) => account.currency === household.currency,
+  );
+  const otherCurrencies = [
+    ...new Set(
+      accounts
+        .filter((account) => account.currency !== household.currency)
+        .map((account) => account.currency),
+    ),
+  ].sort();
+
+  const balance = baseCurrencyAccounts.reduce(
     (total, account) =>
       total.plus(account.initialBalance).plus(transactionByAccount.get(account.id.toString()) ?? 0),
     decimal(0),
@@ -193,10 +217,9 @@ export async function getDashboardData(household) {
   const expenseByCategoryRows = await prisma.transaction.groupBy({
     by: ['categoryId'],
     where: {
-      ...baseTransactionFilter,
+      ...monetaryFilter,
       transactionType: TRANSACTION_TYPE.EXPENSE,
-      categoryId: { not: null },
-      transactionDate: { gte: currentMonthStart, lt: nextMonthStart },
+      transactionDate: currentPeriod,
     },
     _sum: { amount: true },
     orderBy: { _sum: { amount: 'desc' } },
@@ -209,25 +232,38 @@ export async function getDashboardData(household) {
   });
   const categoryMap = new Map(categories.map((category) => [category.id.toString(), category]));
 
-  const categoryExpenses = expenseByCategoryRows.slice(0, 5).map((row) => {
-    const category = categoryMap.get(row.categoryId.toString());
+  // If more than five categories exist, keep four and group the rest so
+  // the chart denominator still represents every expense in the period.
+  const visibleCategoryCount = expenseByCategoryRows.length > 5 ? 4 : 5;
+  const categoryExpenses = expenseByCategoryRows.slice(0, visibleCategoryCount).map((row) => {
+    const category = categoryMap.get(row.categoryId?.toString());
 
     return {
-      name: escapeDataAttributeText(category?.name ?? 'Sin categoría'),
-      icon: category?.icon ? escapeDataAttributeText(category.icon) : null,
+      name: category?.name ?? 'Sin categoría',
+      icon: category?.icon ?? null,
       amount: decimal(row._sum.amount).toFixed(2),
     };
   });
+  const remainingCategories = expenseByCategoryRows.slice(visibleCategoryCount);
+  if (remainingCategories.length) {
+    categoryExpenses.push({
+      name: 'Otras categorías',
+      icon: null,
+      amount: remainingCategories
+        .reduce((total, row) => total.plus(decimal(row._sum.amount)), decimal(0))
+        .toFixed(2),
+    });
+  }
 
   const budgetCategoryIds = budgets.map((budget) => budget.categoryId);
   const budgetExpenses = budgetCategoryIds.length
     ? await prisma.transaction.groupBy({
         by: ['categoryId'],
         where: {
-          ...baseTransactionFilter,
+          ...monetaryFilter,
           transactionType: TRANSACTION_TYPE.EXPENSE,
           categoryId: { in: budgetCategoryIds },
-          transactionDate: { gte: currentMonthStart, lt: nextMonthStart },
+          transactionDate: currentPeriod,
         },
         _sum: { amount: true },
       })
@@ -259,6 +295,8 @@ export async function getDashboardData(household) {
 
   return {
     currency: household.currency,
+    otherCurrencies,
+    asOfDate: today.toISOString().slice(0, 10),
     balance: balance.toFixed(2),
     income: income.toFixed(2),
     expense: expense.toFixed(2),
@@ -266,7 +304,10 @@ export async function getDashboardData(household) {
     expenseChange: percentageChange(expense, previousExpense),
     monthlySeries: buildMonthlySeries(historyTransactions, historyStart, 12),
     categoryExpenses,
-    recentTransactions,
+    recentTransactions: recentTransactions.map((row) => ({
+      ...row,
+      destinationName: destinationNames.get(row.transferGroupId) ?? null,
+    })),
     budgetProgress,
     budgetAlert: budgetProgress.find((budget) => budget.percentage >= 80) ?? null,
   };

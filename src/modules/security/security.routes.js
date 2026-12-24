@@ -11,6 +11,7 @@ import {
   disableMfa,
   regenerateRecoveryCodes,
   showMfaSetup,
+  startMfaSetup,
   showSecurity,
 } from './security.controller.js';
 import { mfaCodeSchema, passwordConfirmationSchema } from './security.schemas.js';
@@ -34,6 +35,13 @@ export const securityRouter = Router();
 securityRouter.use(requireAuthentication);
 securityRouter.get('/', asyncHandler(showSecurity));
 securityRouter.get('/mfa/setup', asyncHandler(showMfaSetup));
+securityRouter.post(
+  '/mfa/setup',
+  verifyCsrfToken,
+  mfaManagementLimiter,
+  validate({ body: passwordConfirmationSchema }),
+  asyncHandler(startMfaSetup),
+);
 securityRouter.post(
   '/mfa/setup/confirm',
   verifyCsrfToken,

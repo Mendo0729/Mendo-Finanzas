@@ -8,7 +8,7 @@ import {
   generateRecoveryCodes,
   generateTotpSecret,
   hashRecoveryCode,
-  verifyTotp,
+  matchTotpCounter,
 } from '../../core/security/mfa.js';
 import { verifyPassword } from '../../core/security/password.js';
 import * as securityRepository from './security.repository.js';
@@ -69,8 +69,9 @@ export async function getMfaStatus(rawUserId) {
   };
 }
 
-export async function beginMfaSetup(rawUserId, email) {
+export async function beginMfaSetup(rawUserId, email, password) {
   const userId = parseUserId(rawUserId);
+  await requireValidPassword(userId, password);
   const existing = await securityRepository.findMfaByUserId(userId);
 
   if (existing?.enabled) {
@@ -80,15 +81,16 @@ export async function beginMfaSetup(rawUserId, email) {
   }
 
   const secret = generateTotpSecret();
-  await securityRepository.savePendingMfaSecret(userId, encryptTotpSecret(secret));
-  return setupResponse(secret, email);
+  const pending = await securityRepository.savePendingMfaSecret(userId, encryptTotpSecret(secret));
+  if (!pending) throw new ConflictError('La autenticación en dos pasos ya está habilitada.');
+  return setupResponse(decryptTotpSecret(pending.totpSecretEncrypted), email);
 }
 
 export async function getPendingMfaSetup(rawUserId, email) {
   const userId = parseUserId(rawUserId);
   const mfa = await securityRepository.findMfaByUserId(userId);
 
-  if (!mfa?.totpSecretEncrypted || mfa.enabled) {
+  if (!mfa?.totpSecretEncrypted || mfa.enabled || Date.now() - mfa.updatedAt.getTime() >= 600000) {
     throw new ConflictError('No existe una configuración MFA pendiente.', {
       code: 'MFA_SETUP_NOT_PENDING',
     });
@@ -101,21 +103,31 @@ export async function confirmMfaSetup(rawUserId, token) {
   const userId = parseUserId(rawUserId);
   const mfa = await securityRepository.findMfaByUserId(userId);
 
-  if (!mfa?.totpSecretEncrypted || mfa.enabled) {
+  if (!mfa?.totpSecretEncrypted || mfa.enabled || Date.now() - mfa.updatedAt.getTime() >= 600000) {
     throw new ConflictError('No existe una configuración MFA pendiente.', {
       code: 'MFA_SETUP_NOT_PENDING',
     });
   }
 
   const secret = decryptTotpSecret(mfa.totpSecretEncrypted);
-  if (!verifyTotp(secret, token)) {
+  const counter = matchTotpCounter(secret, token);
+  if (counter === null) {
     throw new AuthenticationError('El código de autenticación no es válido.', {
       code: 'INVALID_MFA_CODE',
     });
   }
 
   const recoveryCodes = generateRecoveryCodes(10);
-  await securityRepository.enableMfa(userId, recoveryCodes.map(hashRecoveryCode));
+  if (
+    !(await securityRepository.enableMfa(
+      userId,
+      mfa.totpSecretEncrypted,
+      counter,
+      recoveryCodes.map(hashRecoveryCode),
+    ))
+  ) {
+    throw new ConflictError('La configuración MFA cambió o expiró. Vuelve a iniciarla.');
+  }
   return recoveryCodes;
 }
 
@@ -143,7 +155,11 @@ export async function regenerateRecoveryCodes(rawUserId, password) {
 
   await requireValidPassword(userId, password);
   const recoveryCodes = generateRecoveryCodes(10);
-  await securityRepository.replaceRecoveryCodes(userId, recoveryCodes.map(hashRecoveryCode));
+  if (
+    (await securityRepository.replaceRecoveryCodes(userId, recoveryCodes.map(hashRecoveryCode))) ===
+    false
+  )
+    throw new ConflictError('MFA no está habilitada.');
   return recoveryCodes;
 }
 
@@ -158,13 +174,18 @@ export async function verifyMfaLogin(rawUserId, token) {
   }
 
   const secret = decryptTotpSecret(mfa.totpSecretEncrypted);
-  if (!verifyTotp(secret, token)) {
+  const counter = matchTotpCounter(secret, token);
+  if (counter === null) {
     throw new AuthenticationError('El código de autenticación no es válido.', {
       code: 'INVALID_MFA_CODE',
     });
   }
 
-  await securityRepository.recordMfaVerification(userId);
+  if (!(await securityRepository.recordMfaVerification(userId, mfa.totpSecretEncrypted, counter))) {
+    throw new AuthenticationError('El código ya fue utilizado o no es válido.', {
+      code: 'INVALID_MFA_CODE',
+    });
+  }
 }
 
 export async function verifyRecoveryCode(rawUserId, recoveryCode) {

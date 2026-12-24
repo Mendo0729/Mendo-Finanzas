@@ -1,4 +1,4 @@
-import { NotFoundError } from '../../core/errors/app-error.js';
+import { ConflictError, NotFoundError } from '../../core/errors/app-error.js';
 import { getTransactionTypeLabel, TRANSACTION_SORTS } from './transaction.constants.js';
 import * as transactionRepository from './transaction.repository.js';
 
@@ -69,6 +69,17 @@ function hasActiveFilters(filters) {
 }
 
 function throwRepositoryError(error) {
+  if (error === 'IDEMPOTENCY_CONFLICT') {
+    throw new ConflictError(
+      'Este formulario ya fue utilizado. Abre un nuevo formulario para registrar otro movimiento.',
+      { code: error },
+    );
+  }
+  if (error === 'TRANSACTION_CURRENCY_LOCKED') {
+    throw new ConflictError('No se puede cambiar la moneda de un movimiento histórico.', {
+      code: error,
+    });
+  }
   if (error === 'TRANSACTION_NOT_FOUND') {
     throw new NotFoundError('El movimiento solicitado no existe.', {
       code: 'TRANSACTION_NOT_FOUND',

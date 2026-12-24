@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { ConflictError, NotFoundError } from '../../core/errors/app-error.js';
+import { dateMonthStart, financialToday } from '../../core/utils/financial-date.js';
 import { BUDGET_PROGRESS_LABELS, getBudgetProgressState } from './budget.constants.js';
 import * as budgetRepository from './budget.repository.js';
 
@@ -9,7 +10,7 @@ function decimal(value = 0) {
 }
 
 export function currentMonthStart(date = new Date()) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+  return dateMonthStart(financialToday(date));
 }
 
 export function addMonths(date, amount) {
@@ -89,13 +90,15 @@ function translateWriteError(error) {
   throw error;
 }
 
-export async function getBudgetOverview(householdId, requestedMonth = null) {
-  const selectedMonth = requestedMonth ?? currentMonthStart();
+export async function getBudgetOverview(householdId, requestedMonth = null, now = new Date()) {
+  const today = financialToday(now);
+  const selectedMonth = requestedMonth ?? dateMonthStart(today);
   const nextMonth = addMonths(selectedMonth, 1);
-  const { budgets, expenseRows } = await budgetRepository.listBudgetsForMonth(
+  const { budgets, expenseRows, otherCurrencies } = await budgetRepository.listBudgetsForMonth(
     householdId,
     selectedMonth,
     nextMonth,
+    today,
   );
   const expenseMap = new Map(
     expenseRows.map((row) => [row.categoryId.toString(), decimal(row._sum.amount)]),
@@ -111,6 +114,7 @@ export async function getBudgetOverview(householdId, requestedMonth = null) {
 
   return {
     budgets: mappedBudgets,
+    otherCurrencies,
     selectedMonth,
     month: monthKey(selectedMonth),
     monthLabel: monthLabel(selectedMonth),

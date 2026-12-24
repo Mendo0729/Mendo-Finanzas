@@ -12,48 +12,56 @@ export function findUserPasswordHash(userId) {
 }
 
 export function savePendingMfaSecret(userId, encryptedSecret) {
-  return prisma.userMfa.upsert({
-    where: { userId },
-    update: {
-      enabled: false,
-      totpSecretEncrypted: encryptedSecret,
-      enabledAt: null,
-      lastVerifiedAt: null,
-    },
-    create: {
-      userId,
-      enabled: false,
-      totpSecretEncrypted: encryptedSecret,
-    },
+  return prisma.$transaction(async (db) => {
+    await db.$queryRaw`SELECT pg_advisory_xact_lock(${userId})::text`;
+    const current = await db.userMfa.findUnique({ where: { userId } });
+    if (current?.enabled) return null;
+    if (current?.totpSecretEncrypted && Date.now() - current.updatedAt.getTime() < 600000)
+      return current;
+    return db.userMfa.upsert({
+      where: { userId },
+      update: { totpSecretEncrypted: encryptedSecret, lastTotpCounter: null },
+      create: { userId, totpSecretEncrypted: encryptedSecret },
+    });
   });
 }
 
-export function enableMfa(userId, recoveryCodeHashes) {
-  return prisma.$transaction(async (transaction) => {
-    const mfa = await transaction.userMfa.update({
-      where: { userId },
+export function enableMfa(userId, encryptedSecret, counter, recoveryCodeHashes) {
+  return prisma.$transaction(async (db) => {
+    await db.$queryRaw`SELECT pg_advisory_xact_lock(${userId})::text`;
+    const updated = await db.userMfa.updateMany({
+      where: {
+        userId,
+        enabled: false,
+        totpSecretEncrypted: { equals: encryptedSecret },
+        updatedAt: { gt: new Date(Date.now() - 600000) },
+      },
       data: {
         enabled: true,
         enabledAt: new Date(),
         lastVerifiedAt: new Date(),
+        lastTotpCounter: counter,
       },
     });
-
-    await transaction.recoveryCode.deleteMany({ where: { userId } });
-    await transaction.recoveryCode.createMany({
+    if (updated.count !== 1) return false;
+    await db.recoveryCode.deleteMany({ where: { userId } });
+    await db.recoveryCode.createMany({
       data: recoveryCodeHashes.map((codeHash) => ({ userId, codeHash })),
     });
-
-    return mfa;
+    return true;
   });
 }
 
 export function disableMfa(userId) {
   return prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(${userId})::text`;
+    const mfa = await transaction.userMfa.findUnique({ where: { userId } });
+    if (!mfa?.enabled) return false;
     await transaction.recoveryCode.deleteMany({ where: { userId } });
     return transaction.userMfa.update({
       where: { userId },
       data: {
+        lastTotpCounter: null,
         enabled: false,
         totpSecretEncrypted: null,
         enabledAt: null,
@@ -65,6 +73,9 @@ export function disableMfa(userId) {
 
 export function replaceRecoveryCodes(userId, recoveryCodeHashes) {
   return prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(${userId})::text`;
+    const mfa = await transaction.userMfa.findUnique({ where: { userId } });
+    if (!mfa?.enabled) return false;
     await transaction.recoveryCode.deleteMany({ where: { userId } });
     await transaction.recoveryCode.createMany({
       data: recoveryCodeHashes.map((codeHash) => ({ userId, codeHash })),
@@ -80,15 +91,24 @@ export function countUnusedRecoveryCodes(userId) {
   return prisma.recoveryCode.count({ where: { userId, usedAt: null } });
 }
 
-export function recordMfaVerification(userId) {
-  return prisma.userMfa.update({
-    where: { userId },
-    data: { lastVerifiedAt: new Date() },
+export async function recordMfaVerification(userId, encryptedSecret, counter) {
+  const result = await prisma.userMfa.updateMany({
+    where: {
+      userId,
+      enabled: true,
+      totpSecretEncrypted: { equals: encryptedSecret },
+      OR: [{ lastTotpCounter: null }, { lastTotpCounter: { lt: counter } }],
+    },
+    data: { lastVerifiedAt: new Date(), lastTotpCounter: counter },
   });
+  return result.count === 1;
 }
 
 export function consumeRecoveryCode(userId, codeHash) {
   return prisma.$transaction(async (transaction) => {
+    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(${userId})::text`;
+    const mfa = await transaction.userMfa.findUnique({ where: { userId } });
+    if (!mfa?.enabled) return false;
     const code = await transaction.recoveryCode.findFirst({
       where: { userId, codeHash, usedAt: null },
     });

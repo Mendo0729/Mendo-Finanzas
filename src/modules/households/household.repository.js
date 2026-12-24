@@ -1,7 +1,7 @@
 import { prisma } from '../../config/database.js';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../../core/audit/audit.constants.js';
 import { DEFAULT_HOUSEHOLD_CATEGORIES } from './household.constants.js';
-import { HOUSEHOLD_ROLES } from './household.roles.js';
+import { HOUSEHOLD_ROLES, HOUSEHOLD_PERMISSIONS, roleHasPermission } from './household.roles.js';
 
 const householdSelect = Object.freeze({
   id: true,
@@ -10,6 +10,7 @@ const householdSelect = Object.freeze({
   createdBy: true,
   createdAt: true,
   updatedAt: true,
+  _count: { select: { accounts: true, budgets: true } },
 });
 
 export function listMembershipsForUser(userId) {
@@ -99,6 +100,8 @@ export function findHouseholdForUpdate(userId, householdId) {
 
 export function updateHousehold(userId, householdId, data, actor) {
   return prisma.$transaction(async (transaction) => {
+    // Hold the household row while checking currency-dependent records.
+    await transaction.$queryRaw`SELECT id FROM "households" WHERE id = ${householdId} FOR UPDATE`;
     const membership = await transaction.householdMember.findUnique({
       where: {
         householdId_userId: {
@@ -110,10 +113,23 @@ export function updateHousehold(userId, householdId, data, actor) {
     });
 
     if (!membership) {
-      return null;
+      return { error: 'HOUSEHOLD_NOT_FOUND' };
+    }
+
+    if (!roleHasPermission(membership.role, HOUSEHOLD_PERMISSIONS.HOUSEHOLD_UPDATE)) {
+      return { error: 'HOUSEHOLD_UPDATE_DENIED' };
     }
 
     const before = membership.household;
+    if (before.currency !== data.currency) {
+      const [accounts, budgets] = await Promise.all([
+        transaction.account.count({ where: { householdId } }),
+        transaction.budget.count({ where: { householdId } }),
+      ]);
+      if (accounts || budgets) {
+        return { error: 'HOUSEHOLD_CURRENCY_LOCKED' };
+      }
+    }
     const household = await transaction.household.update({
       where: { id: householdId },
       data,
@@ -133,6 +149,6 @@ export function updateHousehold(userId, householdId, data, actor) {
       }),
     });
 
-    return household;
+    return { household };
   });
 }

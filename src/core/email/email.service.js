@@ -78,8 +78,30 @@ export async function sendEmailVerification({ recipient, verificationUrl }) {
   }
 
   const message = buildVerificationMessage(verificationUrl);
-  let response;
+  await sendMessage(recipient, message, 'verificación');
+}
 
+export async function sendPasswordReset({ recipient, resetUrl }) {
+  if (captureForTests) {
+    testOutbox.push({ recipient, resetUrl });
+    return;
+  }
+  if (!env.resendApiKey || !env.emailFrom) {
+    throw new Error('El proveedor de correo no está configurado.');
+  }
+  await sendMessage(
+    recipient,
+    {
+      subject: 'Restablece tu contraseña en SharedWallet',
+      text: `Restablece tu contraseña: ${resetUrl}\nEste enlace caduca en 30 minutos y solo se puede usar una vez. Si no solicitaste el cambio, ignora este mensaje.`,
+      html: `<p><a href="${escapeHtml(resetUrl)}">Restablecer contraseña</a></p><p>Este enlace caduca en 30 minutos. Si no solicitaste el cambio, ignora este mensaje.</p>`,
+    },
+    'restablecimiento',
+  );
+}
+
+async function sendMessage(recipient, message, kind) {
+  let response;
   try {
     response = await fetch(RESEND_EMAILS_URL, {
       method: 'POST',
@@ -87,40 +109,22 @@ export async function sendEmailVerification({ recipient, verificationUrl }) {
         Authorization: `Bearer ${env.resendApiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        from: env.emailFrom,
-        to: [recipient],
-        subject: message.subject,
-        text: message.text,
-        html: message.html,
-      }),
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ from: env.emailFrom, to: [recipient], ...message }),
     });
-  } catch (error) {
-    logger.error('No se pudo conectar con el proveedor de correo.', {
-      recipient,
-      provider: 'resend',
-      error,
-    });
-    throw new Error('No se pudo enviar el correo de verificación.');
+  } catch {
+    logger.error('No se pudo conectar con el proveedor de correo.', { provider: 'resend' });
+    throw new Error(`No se pudo enviar el correo de ${kind}.`);
   }
-
   const providerResponse = await readProviderResponse(response);
-
   if (!response.ok || !providerResponse?.id) {
-    logger.error('El proveedor rechazó el correo de verificación.', {
-      recipient,
+    logger.error('El proveedor rechazó el correo.', {
       provider: 'resend',
       statusCode: response.status,
-      providerError: providerResponse?.message ?? 'Respuesta inválida del proveedor.',
     });
-    throw new Error('No se pudo enviar el correo de verificación.');
+    throw new Error(`No se pudo enviar el correo de ${kind}.`);
   }
-
-  logger.info('Correo de verificación enviado.', {
-    recipient,
-    provider: 'resend',
-    messageId: providerResponse.id,
-  });
+  logger.info('Correo enviado.', { provider: 'resend', messageId: providerResponse.id });
 }
 
 export function enableTestEmailOutbox() {

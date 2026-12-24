@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { env } from '../../config/env.js';
-import { sendEmailVerification } from '../../core/email/email.service.js';
+import { sendEmailVerification, sendPasswordReset } from '../../core/email/email.service.js';
 import {
   AuthenticationError,
   ConflictError,
@@ -24,6 +24,7 @@ function publicUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
+    sessionVersion: user.sessionVersion,
   };
 }
 
@@ -156,7 +157,55 @@ export async function authenticateUser({ email, password }) {
   };
 }
 
-export async function completeAuthenticatedLogin(userId) {
-  const user = await authRepository.updateLastLogin(BigInt(userId));
+export async function completeAuthenticatedLogin(userId, sessionVersion, mfaVerified = false) {
+  const user = await authRepository.updateLastLogin(BigInt(userId), sessionVersion, mfaVerified);
+  if (!user) throw new AuthenticationError('El acceso cambió. Inicia sesión nuevamente.');
   return publicUser(user);
+}
+
+export async function requestPasswordReset(email) {
+  const user = await authRepository.findUserByEmail(email);
+  if (!user || user.status !== USER_STATUS_ACTIVE || !user.emailVerifiedAt) return;
+  const reset = createEmailVerificationToken();
+  await authRepository.replaceEmailVerificationToken({
+    userId: user.id,
+    tokenType: 2,
+    tokenHash: reset.tokenHash,
+    issuedAt: reset.issuedAt,
+    expiresAt: reset.expiresAt,
+  });
+  const url = new URL('/auth/reset-password', env.appUrl);
+  url.searchParams.set('token', reset.token);
+  await sendPasswordReset({ recipient: user.email, resetUrl: url.toString() });
+}
+
+function invalidReset() {
+  return new ValidationError('El enlace no es válido o ya expiró. Solicita uno nuevo.', {
+    code: 'PASSWORD_RESET_INVALID',
+  });
+}
+
+export async function resetPassword({ token, password }) {
+  if (!EMAIL_VERIFICATION_TOKEN_PATTERN.test(token)) throw invalidReset();
+  const tokenHash = hashEmailVerificationToken(token);
+  if (!(await authRepository.findUsablePasswordResetToken(tokenHash))) throw invalidReset();
+  const passwordHash = await hashPassword(password);
+  if (!(await authRepository.updatePassword({ tokenHash, passwordHash }))) throw invalidReset();
+}
+
+export async function changePassword(userId, { currentPassword, password }) {
+  const user = await authRepository.findActiveUserById(BigInt(userId));
+  if (!user || !(await verifyPassword(user.passwordHash, currentPassword))) {
+    throw new AuthenticationError('La contraseña actual no es válida.');
+  }
+  const passwordHash = await hashPassword(password);
+  if (
+    !(await authRepository.updatePassword({
+      userId: user.id,
+      sessionVersion: user.sessionVersion,
+      passwordHash,
+    }))
+  ) {
+    throw new ConflictError('La contraseña cambió. Vuelve a iniciar sesión.');
+  }
 }

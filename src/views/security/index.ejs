@@ -15,9 +15,7 @@
         <%- include('../partials/app-header', {
           headerEyebrow: 'Cuenta',
           headerTitle: 'Seguridad',
-          primaryAction: !mfa.enabled
-            ? { href: '/security/mfa/setup', label: 'Configurar MFA' }
-            : null,
+          primaryAction: null,
         }) %>
 
         <div class="mf-workspace-content">
@@ -39,6 +37,10 @@
           <% } %>
 
           <section class="mf-security-layout">
+            <article class="mf-page-card mf-security-card">
+              <h3>Contraseña</h3><p>Al cambiarla se cerrarán todas tus sesiones.</p>
+              <a class="mf-button mf-button--ghost" href="/auth/change-password">Cambiar contraseña</a>
+            </article>
             <article class="mf-page-card mf-security-status">
               <div>
                 <span class="mf-page-kicker">Estado actual</span>
@@ -112,11 +114,12 @@
                 <p>
                   Escanearás un código QR y confirmarás la configuración con un código temporal.
                 </p>
-                <div class="mf-form-actions">
-                  <a class="mf-button mf-button--primary" href="/security/mfa/setup">
-                    Configurar Authenticator
-                  </a>
-                </div>
+                <form method="post" action="/security/mfa/setup">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <label for="setup-password">Contraseña actual</label>
+                  <input class="mf-input" id="setup-password" name="password" type="password" autocomplete="current-password" maxlength="128" required />
+                  <button class="mf-button mf-button--primary" type="submit">Configurar Authenticator</button>
+                </form>
               </article>
             <% } %>
           </section>

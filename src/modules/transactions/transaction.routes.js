@@ -19,6 +19,7 @@ import {
   voidTransaction,
 } from './transaction.controller.js';
 import {
+  createTransactionSchema,
   transactionBodySchema,
   transactionIdSchema,
   transactionQuerySchema,
@@ -43,7 +44,7 @@ transactionRouter.post(
   '/',
   requireHouseholdPermission(HOUSEHOLD_PERMISSIONS.TRANSACTIONS_MANAGE),
   verifyCsrfToken,
-  validate({ body: transactionBodySchema }),
+  validate({ body: createTransactionSchema }),
   asyncHandler(createTransaction),
 );
 transactionRouter.get(

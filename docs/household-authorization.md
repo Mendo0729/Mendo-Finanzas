@@ -87,6 +87,10 @@ Compara el `householdId` de un recurso o parámetro con el espacio activo. Devue
 - Un cambio de rol debe reflejarse en la siguiente solicitud sin requerir un nuevo login.
 - Los errores de aislamiento no deben revelar nombres, saldos ni existencia de datos pertenecientes a otro espacio.
 
+## Administración efectiva de integrantes
+
+Los cambios de rol y membresía se aplican en la siguiente solicitud; los permisos no se almacenan en la sesión. La administración de integrantes distingue al propietario del administrador: este último solo puede invitar y administrar editores y lectores, no otros administradores. La transferencia de propiedad es una operación separada. Consulta [integrantes e invitaciones](members.md) para las reglas y flujo completo.
+
 ## Pruebas
 
 Las pruebas automatizadas validan:

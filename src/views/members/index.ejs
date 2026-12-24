@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+  <%- include('../partials/head') %>
+  <body class="mf-app-body">
+    <div class="mf-workspace-shell">
+      <%- include('../partials/app-sidebar', { activeSection: 'members' }) %>
+      <button class="mf-sidebar-backdrop" type="button" data-sidebar-close aria-label="Cerrar menú"></button>
+      <main class="mf-workspace-main">
+        <%- include('../partials/app-header', { headerEyebrow: 'Espacio financiero', headerTitle: pageTitle, primaryAction: null }) %>
+        <div class="mf-workspace-content">
+          <section class="mf-panel">
+            <div class="mf-page-intro">
+              <div><h2>Integrantes de <%= currentHousehold.name %></h2><p>Consulta quién tiene acceso al espacio y qué rol tiene.</p></div>
+            </div>
+            <div class="mf-household-list">
+              <% data.members.forEach(member => { %>
+                <article class="mf-page-card">
+                  <div class="mf-household-option__title">
+                    <strong><%= member.name %><%= member.isSelf ? ' (tú)' : '' %></strong>
+                    <span class="mf-badge"><%= member.role.label %></span>
+                  </div>
+                  <% if (member.email) { %><p><%= member.email %></p><% } %>
+                  <p>Miembro desde <%= member.joinedAt.toLocaleDateString('es-PA', { timeZone: 'America/Panama' }) %></p>
+                  <% if (member.canManage) { %>
+                    <form method="post" action="/members/<%= member.userId %>/role" class="mf-form-actions">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <label for="role-<%= member.userId %>">Rol</label>
+                      <select class="mf-select" name="role" id="role-<%= member.userId %>">
+                        <% data.roleOptions.forEach(role => { %>
+                          <option value="<%= role.id %>" <%= role.id === member.role.id ? 'selected' : '' %>><%= role.label %></option>
+                        <% }) %>
+                      </select>
+                      <button class="mf-small-button" type="submit">Guardar rol</button>
+                    </form>
+                    <form method="post" action="/members/<%= member.userId %>/remove" class="mf-form-actions">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <label><input type="checkbox" name="confirm" value="yes" required /> Confirmo retirar su acceso</label>
+                      <button class="mf-button mf-button--danger-ghost" type="submit">Retirar integrante</button>
+                    </form>
+                  <% } %>
+                  <% if (member.canTransfer) { %>
+                    <details>
+                      <summary>Transferir propiedad</summary>
+                      <form method="post" action="/members/<%= member.userId %>/transfer-ownership" class="mf-form-actions">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <label><input type="checkbox" name="confirm" value="yes" required /> Confirmo que <%= member.name %> será propietario y yo pasaré a administrador.</label>
+                        <button class="mf-button mf-button--danger-ghost" type="submit">Transferir propiedad</button>
+                      </form>
+                    </details>
+                  <% } %>
+                </article>
+              <% }) %>
+            </div>
+          </section>
+          <% if (data.roleOptions.length) { %>
+            <section class="mf-panel">
+              <div class="mf-page-intro"><div><h2>Invitar integrante</h2><p>La persona debe iniciar sesión o registrarse con ese correo, verificarlo y aceptar en Mis invitaciones. La invitación vence en siete días; no se envía correo automáticamente.</p></div></div>
+              <form method="post" action="/members/invite">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <div class="mf-form-grid">
+                  <div class="mf-form-field mf-form-field--6">
+                    <label for="invite-email">Correo electrónico</label>
+                    <input class="mf-input" type="email" id="invite-email" name="email" maxlength="254" required />
+                  </div>
+                  <div class="mf-form-field mf-form-field--6">
+                    <label for="invite-role">Rol</label>
+                    <select class="mf-select" id="invite-role" name="role" required>
+                      <% data.roleOptions.forEach(role => { %>
+                        <option value="<%= role.id %>" <%= role.key === 'VIEWER' ? 'selected' : '' %>><%= role.label %></option>
+                      <% }) %>
+                    </select>
+                  </div>
+                </div>
+                <div class="mf-form-actions"><button class="mf-button mf-button--primary" type="submit">Crear invitación</button></div>
+              </form>
+              <h3>Invitaciones pendientes</h3>
+              <% if (!data.invitations.length) { %><p>No hay invitaciones pendientes.</p><% } %>
+              <% data.invitations.forEach(invitation => { %>
+                <article class="mf-page-card">
+                  <strong><%= invitation.email %></strong> · <span class="mf-badge"><%= invitation.role.label %></span>
+                  <p>Vence el <%= invitation.expiresAt.toLocaleString('es-PA', { timeZone: 'America/Panama' }) %></p>
+                  <% if (invitation.canRevoke) { %>
+                    <form method="post" action="/members/invitations/<%= invitation.id %>/revoke">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <button class="mf-button mf-button--danger-ghost" type="submit">Revocar invitación</button>
+                    </form>
+                  <% } %>
+                </article>
+              <% }) %>
+            </section>
+          <% } %>
+          <% if (data.mayLeave) { %>
+            <section class="mf-panel">
+              <h2>Abandonar espacio</h2>
+              <p>Perderás acceso, pero conservará sus registros financieros históricos.</p>
+              <form method="post" action="/members/leave" class="mf-form-actions">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <label><input type="checkbox" name="confirm" value="yes" required /> Confirmo abandonar este espacio</label>
+                <button class="mf-button mf-button--danger-ghost" type="submit">Abandonar espacio</button>
+              </form>
+            </section>
+          <% } %>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
