@@ -35,13 +35,25 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test('GET / devuelve la página inicial y encabezados de seguridad', async () => {
+test('GET / redirige al login a los invitados sin almacenar la redirección', async () => {
+  const redirect = await fetch(`${baseUrl}/`, { redirect: 'manual' });
+  assert.equal(redirect.status, 303);
+  assert.equal(redirect.headers.get('location'), '/auth/login');
+  assert.equal(redirect.headers.get('cache-control'), 'no-store');
+  assert.match(redirect.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+});
+
+test('la página inicial para invitados es el login con encabezados de seguridad', async () => {
   const response = await fetch(`${baseUrl}/`);
   const body = await response.text();
   const contentSecurityPolicy = response.headers.get('content-security-policy') ?? '';
 
   assert.equal(response.status, 200);
-  assert.match(body, /SharedWallet/);
+  assert.equal(new URL(response.url).pathname, '/auth/login');
+  assert.match(body, /Iniciar sesión/);
+  assert.match(body, /name="_csrf" value="[^"]+"/);
+  assert.match(body, /href="\/auth\/register"/);
+  assert.doesNotMatch(body, /Organiza tus finanzas con claridad/);
   assert.match(response.headers.get('x-request-id'), /^[A-Za-z0-9._-]{8,100}$/);
   assert.equal(response.headers.get('x-powered-by'), null);
   assert.match(contentSecurityPolicy, /script-src 'self'/);

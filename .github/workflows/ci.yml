@@ -96,8 +96,10 @@ jobs:
           grep -q '"status":"ok"' health.json
           grep -q '"database":"up"' health.json
 
-          curl --fail --silent --show-error http://127.0.0.1:3000/ > home.html
-          grep -q 'SharedWallet' home.html
+          root_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/)"
+          test "$root_status" = 303
+          curl --fail --location --silent --show-error http://127.0.0.1:3000/ > home.html
+          grep -q 'Iniciar sesión' home.html
 
           curl --fail --silent --show-error http://127.0.0.1:3000/auth/login > login.html
           grep -q 'Iniciar sesión' login.html
