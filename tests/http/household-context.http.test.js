@@ -218,6 +218,13 @@ test('el espacio autorizado persiste y una sesión manipulada se invalida', asyn
   assert.match(activeHtml, /Propietario/);
   assert.doesNotMatch(activeHtml, new RegExp(outsiderHousehold.name));
 
+  const dashboard = await request('/', { cookie });
+  const dashboardHtml = await dashboard.text();
+  assert.equal(dashboard.status, 200);
+  assert.match(dashboardHtml, /Panel financiero/);
+  assert.match(dashboardHtml, new RegExp(memberHousehold.name));
+  assert.doesNotMatch(dashboardHtml, new RegExp(outsiderHousehold.name));
+
   const sessionRecord = (await prisma.session.findMany()).find(
     ({ sess }) =>
       sess.userId === memberUser.id.toString() &&

@@ -6,6 +6,7 @@ Mendo Finanzas permite registrar usuarios, iniciar sesión y cerrar sesión medi
 
 - `GET /auth/register` y `POST /auth/register`.
 - `GET /auth/login` y `POST /auth/login`.
+- `GET /` redirige al inicio de sesión si no hay una sesión autenticada; conserva el panel financiero (o la selección de espacio) si ya existe una sesión válida.
 - `POST /auth/logout`.
 
 Después de un registro o login correcto, el identificador de sesión se regenera para impedir fijación de sesión. La sesión almacena únicamente identificadores y marcas de tiempo mínimas: `userId`, `authenticatedAt` y, después de una selección válida, `householdId` y `householdSelectedAt`. Nunca se guarda el usuario, la membresía, el rol, los permisos ni la contraseña completa.

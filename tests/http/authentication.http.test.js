@@ -210,6 +210,10 @@ test('el login usa un mensaje genérico y regenera la sesión al autenticar', as
   assert.notEqual(authenticatedCookie, cookie);
   previousAuthenticatedCookie = authenticatedCookie;
 
+  const authenticatedHome = await request('/', { cookie: authenticatedCookie });
+  assert.equal(authenticatedHome.status, 200);
+  assert.match(await authenticatedHome.text(), /Selecciona tu contexto financiero/);
+
   const user = await prisma.user.findUnique({ where: { email: TEST_EMAIL } });
   assert.ok(user.lastLoginAt);
 });
@@ -249,6 +253,9 @@ test('restablecimiento por correo invalida sesiones anteriores y rechaza el segu
   assert.equal(reset.status, 303);
   const staleSession = await request('/security', { cookie: previousAuthenticatedCookie });
   assert.equal(staleSession.status, 401);
+  const staleHome = await request('/', { cookie: previousAuthenticatedCookie });
+  assert.equal(staleHome.status, 303);
+  assert.equal(staleHome.headers.get('location'), '/auth/login');
   const retryPage = await request(url.pathname + url.search);
   const retryCookie = parseCookie(retryPage.headers.get('set-cookie'));
   const repeat = await request('/auth/reset-password', {

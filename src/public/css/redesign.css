@@ -812,8 +812,7 @@ textarea {
 .mf-auth-body {
   background: var(--mf-page);
 }
-.mf-auth-card,
-.mf-auth-body main .mf-public-hero {
+.mf-auth-card {
   border-color: var(--mf-border);
   border-radius: 8px;
   box-shadow: none;
@@ -830,8 +829,7 @@ textarea {
 .mf-auth-card__badge {
   border-radius: 4px;
 }
-.mf-auth-intro h1,
-.mf-public-hero h1 {
+.mf-auth-intro h1 {
   font-size: clamp(30px, 4vw, 44px);
   letter-spacing: -0.025em;
   font-weight: 600;
