@@ -52,6 +52,11 @@ async function request(path, { cookie, form, method = 'GET', redirect = 'manual'
 }
 
 async function cleanup() {
+  // HTTP suites share the isolated CI database and loopback IP. Reset only
+  // login counters between suites; the production rate limit stays enabled.
+  await prisma.rateLimitBucket.deleteMany({
+    where: { scope: { in: ['auth.login.ip', 'auth.login.account'] } },
+  });
   await prisma.session.deleteMany();
   const existingUsers = await prisma.user.findMany({
     where: { email: { in: [...emails, outsiderEmail] } },
